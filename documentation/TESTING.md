@@ -57,6 +57,13 @@ Na skutečném sestavení pro Windows (EXE, headless) jsem pustil týmovou hru K
 
 **Neověřeno u miniher:** skutečný boj lidí v prohlížeči (zásahy myší, luk, projektily, léčivé lektvary z truhel), hra více než 6 hráčů, tabule při 30 hráčích, kompletní chování `/spec` s přichycením kamery (ověřena logika ducha a příkazy; kvalitu pohledu jsem v prohlížeči nezkoušel), týmový chat, formulář `/hry` v prohlížeči, truhly s kořistí a brnění z výbav (chybějící předměty se jen zalogují).
 
+
+## 3c. Jediný EXE z prázdné složky (provedeno)
+
+`KomenskyCraft.exe` (119 MB, ZIP s běhovým prostředím je připojen za EXE) jsem zkopíroval do prázdné složky s izolovaným `%LOCALAPPDATA%` a spustil `--headless`: rozbalení 7 194 souborů do `%LOCALAPPDATA%\KomenskyCraftuntime` trvalo **asi 130 s** (zřejmě skenování antivirem při zápisu; na jiném počítači se bude lišit), poté start serveru, postavení lobby a map (do ~30 s), portál (HTTPS 200), úvodní stránka s certifikátem (HTTP 8080, `ca.crt` je platný certifikát), vstup do hry v prohlížeči (headless Edge, 0 smrtí) a kompletní týmová i FFA hra se 6 klienty z Dockeru proti této sestavě. Bezpečnostní kontrola (25 testů) proti ní prošla.
+
+**Není to čistý Windows (VM):** test běžel na vývojovém počítači s izolovaným profilem a prázdnou složkou, nikoli na čisté instalaci systému; nebyl vyzkoušen dotaz Windows Firewallu při prvním startu a kontrola WebView2 na starším Windows 10.
+
 ## 4. Bezpečnostní kontrola zvenčí (provedeno, `tests/security_test.sh`)
 
 ```

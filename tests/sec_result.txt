@@ -21,5 +21,6 @@ PASS  TLS tls1 odmítnuto
 PASS  TLS tls1_1 odmítnuto
 PASS  TLS 1.3 funguje (TLS 1.2 server nenabízí – jen moderní prohlížeče)
 PASS  QR s dlouhým vstupem nespadne
+PASS  veřejné /api/stats neobsahuje osobní statistiky
 PASS  server po testech žije
-VÝSLEDEK: 24 prošlo, 0 selhalo
+VÝSLEDEK: 25 prošlo, 0 selhalo

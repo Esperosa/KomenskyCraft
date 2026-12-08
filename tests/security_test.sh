@@ -25,5 +25,6 @@ for v in tls1 tls1_1; do echo | timeout 8 openssl s_client -connect $IP:8443 -$v
 echo | timeout 8 openssl s_client -connect $IP:8443 -tls1_3 >/dev/null 2>&1 && ok "TLS 1.3 funguje (TLS 1.2 server nenabízí – jen moderní prohlížeče)" || bad "TLS 1.3 nefunguje"
 # 7 neplatné vstupy
 [ "$(code "https://$IP:8443/api/qr?text=$(head -c 5000 /dev/zero | tr '\0' A)")" != 500 ] && ok "QR s dlouhým vstupem nespadne" || bad "QR 500"
+S=$(curl -sk --max-time 8 https://$IP:8443/api/stats); echo "$S" | grep -qE '"(dug|placed|playtime|coins|crafted|quests|distance)"' && bad "veřejné /api/stats obsahuje osobní statistiky" || ok "veřejné /api/stats neobsahuje osobní statistiky"
 [ "$(code https://$IP:8443/api/status)" = 200 ] && ok "server po testech žije" || bad "server neodpovídá"
 echo "VÝSLEDEK: $P prošlo, $F selhalo"

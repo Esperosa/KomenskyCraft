@@ -11,7 +11,7 @@ Tento dokument je záměrně upřímný: co je ověřeno, co ne.
 - **Síťové problémy, násilné ukončení Windows, restart hostitele** (testy G, H): provedeno jen násilné ukončení herního procesu (dohled ho obnovil). Simulace latence/ztrát paketů a obnovy po restartu systému nebyly provedeny.
 - **Bezpečnost:** provedena kontrola zvenčí (24 kontrol, viz TESTING.md §4); penetrační test a test DoS ne. Server nabízí jen TLS 1.3.
 - **Podpis aplikace**: není. SmartScreen bude varovat.
-- **Jediný EXE**: distribuce je složka (EXE + runtime), ne jediný soubor; samorozbalovací EXE nebylo vytvořeno.
+- **Jediný EXE**: `KomenskyCraft.exe` je jediný soubor (119 MB) a při prvním spuštění se rozbalí do `%LOCALAPPDATA%\KomenskyCraft` (trvá 1 až 3 minuty). Je nepodepsaný, SmartScreen varuje. Přenosný ZIP je jako alternativa.
 - **Tray ikona**: není; zavření okna ukončí aplikaci (bezpečně uloží svět).
 
 ## Odlišnosti od zadání

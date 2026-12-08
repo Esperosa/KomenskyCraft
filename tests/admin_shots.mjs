@@ -5,6 +5,19 @@ const VPS = { phone: [390, 844], tablet: [820, 1180], laptop: [1366, 768] };
 const PANELS = ['games', 'overview', 'worlds', 'players', 'monitor', 'net', 'backup', 'settings'];
 const b = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
 const problems = [];
+// průvodce prvním spuštěním (pokud ještě není hotový)
+const st0 = await (await fetch('http://127.0.0.1:8099/api/state')).json();
+if (!st0.setup_done) {
+  for (const [vn, [w, h]] of Object.entries(VPS)) {
+    const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: vn === 'phone' ? 2 : 1 });
+    const pg = await c.newPage(); await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500);
+    await pg.screenshot({ path: `${out}/wizard-${vn}.png` });
+    const ov = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (ov > 1) problems.push(`wizard/${vn}: přesah ${ov}`);
+    await c.close();
+  }
+  await fetch('http://127.0.0.1:8099/api/act/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...st0.settings, setup_done: true }) });
+}
 for (const [vn, [w, h]] of Object.entries(VPS)) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: vn === 'phone' ? 2 : 1, hasTouch: vn !== 'laptop' });
   const p = await ctx.newPage(); const errs = [];

@@ -119,7 +119,15 @@ pub struct AppState {
 impl AppState {
     pub fn new() -> Arc<Self> {
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_else(|| PathBuf::from("."));
-        let home = std::env::var("KC_HOME").map(PathBuf::from).unwrap_or(exe_dir);
+        // Domov: KC_HOME > složka s EXE, pokud je tam runtime (přenosný ZIP) > %LOCALAPPDATA%\KomenskyCraft (jediný EXE) > složka s EXE
+        let home = if let Ok(h) = std::env::var("KC_HOME") {
+            PathBuf::from(h)
+        } else if exe_dir.join("runtime/luanti").exists() || !crate::bundle::has_payload() {
+            exe_dir
+        } else {
+            std::env::var("LOCALAPPDATA").map(|l| PathBuf::from(l).join("KomenskyCraft")).unwrap_or(exe_dir)
+        };
+        let _ = std::fs::create_dir_all(&home);
         let runtime = home.join("runtime");
         let data = home.join("data");
         let _ = std::fs::create_dir_all(data.join("logs"));
@@ -487,7 +495,16 @@ impl AppState {
         std::fs::read_to_string(self.world_dir().join("kc/game.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_else(|| serde_json::json!({"state": "idle", "players": [], "alive": [], "teams": [], "queue": [], "board": []}))
+            .map(|mut v: serde_json::Value| {
+                // Lua zapisuje prázdné pole jako null – webu vracíme vždy pole
+                for k in ["players", "alive", "teams", "queue", "board", "scores", "kits", "team_assign", "team_defs"] {
+                    if v.get(k).map(|x| x.is_null()).unwrap_or(true) {
+                        v[k] = serde_json::json!([]);
+                    }
+                }
+                v
+            })
+            .unwrap_or_else(|| serde_json::json!({"state": "idle", "players": [], "alive": [], "teams": [], "queue": [], "board": [], "scores": []}))
     }
 
     /// Veřejná data: jen to, co smí vidět hráči (kdo je online, stav her, PvP tabulky).
