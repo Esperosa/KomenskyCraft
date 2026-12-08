@@ -47,7 +47,7 @@ core.register_globalstep(function(dt)
       local y = surface(math.floor(b.tx), math.floor(b.tz), math.floor(b.y))
       if y then b.y = y end
       p:set_pos({x = b.tx, y = b.y + 0.2, z = b.tz})
-      p:set_hp(20)
+      if not (core.settings:get_bool('kc_test_mortal', false)) then p:set_hp(20) end
     end
   end
   if tick >= 5 then
@@ -63,5 +63,6 @@ core.register_globalstep(function(dt)
   end
 end)
 core.log("action", "[kc_testbots] aktivní")
+if core.settings:get_bool("kc_test_activity", false) then dofile(core.get_modpath("kc_testbots") .. "/activity.lua") end
 local gf = io.open(wp .. "/kc/gametest", "r")
 if gf then gf:close(); dofile(core.get_modpath("kc_testbots") .. "/gametest.lua") end

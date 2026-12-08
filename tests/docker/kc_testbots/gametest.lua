@@ -18,6 +18,9 @@ local SCEN = {
   {mode = "teams", arena = "fort", kit = "archer", rounds = 2, teams = 2},
   {mode = "ffa", arena = "sky", kit = "diamond", rounds = 1},
 }
+if core.settings:get("kc_test_scen") == "load" then
+  SCEN = {{mode = "ffa", arena = "arena", kit = "knight", rounds = 2, min_players = 2, grace = 15, shrink = 70, round_time = 150}}
+end
 local idx = 0
 local before = {}
 
@@ -53,7 +56,8 @@ local function run_game()
       rounds_seen[st.round] = true
       if st.state == "running" then
         local alive = st.alive
-        if #alive >= 2 then
+        for _ = 1, math.max(1, math.floor(#alive / 6)) do
+         if #alive >= 2 then
           local a = alive[math.random(#alive)]
           local v = alive[math.random(#alive)]
           if a ~= v then
@@ -61,6 +65,7 @@ local function run_game()
             if pa and pv then pa:set_pos(vector.add(pv:get_pos(), {x = 1, y = 0, z = 0})) end
             G.test_hit(a, v, 7)
           end
+         end
         end
         -- jeden hráč mimo hranici, aby se otestovalo poškození hranicí
         if st.border_r > 0 and st.border_r < st.border_r0 - 4 and #alive >= 3 and not seen.outside then

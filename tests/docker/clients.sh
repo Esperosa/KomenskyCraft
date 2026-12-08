@@ -1,6 +1,7 @@
 #!/bin/bash
 # Spustí N nativních klientů Luanti (bez vykreslování) a drží je připojené. Použití: clients.sh N SERVER STAGGER
-N=$1; SRV=$2; GAP=${3:-4}; VIEW=${4:-30}
+N=$1; SRV=$2; GAP=${3:-4}; VIEW=${4:-30}; NETEM=${5:-}
+if [ -n "$NETEM" ]; then command -v tc >/dev/null || { apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq iproute2 >/dev/null 2>&1; }; tc qdisc replace dev eth0 root netem $NETEM; fi
 for i in $(seq 1 $N); do
   D=/tmp/bot$i; mkdir -p $D
   cat > $D/c.conf <<C

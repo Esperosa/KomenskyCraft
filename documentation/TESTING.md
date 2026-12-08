@@ -60,9 +60,28 @@ Na skutečném sestavení pro Windows (EXE, headless) jsem pustil týmovou hru K
 
 ## 3c. Jediný EXE z prázdné složky (provedeno)
 
-`KomenskyCraft.exe` (119 MB, ZIP s běhovým prostředím je připojen za EXE) jsem zkopíroval do prázdné složky s izolovaným `%LOCALAPPDATA%` a spustil `--headless`: rozbalení 7 194 souborů do `%LOCALAPPDATA%\KomenskyCraftuntime` trvalo **asi 130 s** (zřejmě skenování antivirem při zápisu; na jiném počítači se bude lišit), poté start serveru, postavení lobby a map (do ~30 s), portál (HTTPS 200), úvodní stránka s certifikátem (HTTP 8080, `ca.crt` je platný certifikát), vstup do hry v prohlížeči (headless Edge, 0 smrtí) a kompletní týmová i FFA hra se 6 klienty z Dockeru proti této sestavě. Bezpečnostní kontrola (25 testů) proti ní prošla.
+`KomenskyCraft.exe` (119 MB, ZIP s běhovým prostředím je připojen za EXE) jsem zkopíroval do prázdné složky s izolovaným `%LOCALAPPDATA%` a spustil `--headless`: rozbalení 7 194 souborů do `%LOCALAPPDATA%\KomenskyCraft
+untime` trvalo **asi 130 s** (zřejmě skenování antivirem při zápisu; na jiném počítači se bude lišit), poté start serveru, postavení lobby a map (do ~30 s), portál (HTTPS 200), úvodní stránka s certifikátem (HTTP 8080, `ca.crt` je platný certifikát), vstup do hry v prohlížeči (headless Edge, 0 smrtí) a kompletní týmová i FFA hra se 6 klienty z Dockeru proti této sestavě. Bezpečnostní kontrola (25 testů) proti ní prošla.
 
 **Není to čistý Windows (VM):** test běžel na vývojovém počítači s izolovaným profilem a prázdnou složkou, nikoli na čisté instalaci systému; nebyl vyzkoušen dotaz Windows Firewallu při prvním startu a kontrola WebView2 na starším Windows 10.
+
+
+## 3d. Zátěž 30 aktivních hráčů (Docker, naměřeno)
+
+Roboti (nativní klienti, pohyb po světě po 4,3 bloku/s + těžba, stavění, boj s moby, truhly, výpočty craftingu, chat) po dobu 10 minut, dohled 90 bloků, server omezen na 1 nebo 2 jádra a 4 GB. Za 10 minut (2 jádra): 2134 vykopaných bloků, 1601 postavených, 329 truhel, 1957 craftingů, 30 zásahů mobů. Žádný pád, žádné odpojení hráče (0 timeoutů), 0 chyb Lua.
+
+| Hráči | Jádra | krok p50 (ms) | krok p95 medián | krok p95 nejhorší | nejhorší špička | oken s hickupem >200 ms | oken >500 ms | CPU ø | RAM max (MB) | síť dolů / nahoru (kbit/s na hráče) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 30 aktivních | 2 | 101 | 147 | 264 | 916 | 58/81 | 13/81 | 64 % | 1439 | 434 / 51 |
+| 30 aktivních | 1 | 101 | 159 | 619 | 1373 | 73/83 | 21/83 | 59 % | 1549 | 378 / 44 |
+
+**Poctivé hodnocení:** server 30 aktivních hráčů **unese bez pádů a odpojení**, ale **nebude úplně plynulý**: krok je nominálně 100 ms, medián p95 je 147 ms (2 jádra) a 159 ms (1 jádro), v 70–90 % pětivteřinových oken se objeví aspoň jeden hickup přes 200 ms a občas přes 500 ms (až 1,4 s při 1 jádru). Hráči to pocítí jako občasné „trhnutí“ jiných hráčů a mobů, vlastní pohyb a FPS to neovlivní, ale může se zpozdit těžba/stavění. Pro plynulý provoz doporučuji **do 15–20 aktivních hráčů** nebo silnější počítač; do 15 hráčů jsou hodnoty výrazně lepší (viz §3). Paměť serveru roste při aktivní hře z 1,1 na 1,4 GB za 10 minut (dlouhodobý trend nebyl měřen). Síť: asi 380–430 kbit/s (~50 KB/s) na hráče ze serveru, ~50 kbit/s na server.
+
+**Minihra s 30 hráči (1 jádro, dohled 90):** 2 kola FFA v Kolosseu doběhla s vítězem, všech 30 hráčů prošlo přes ducha, inventáře se vrátily, všichni zpět v lobby, 0 chyb Lua a 0 odpojení; krok serveru p95 medián 114 ms, nejhorší špička 0,9 s (7 z 25 oken přes 500 ms). Boje byly skriptované (ne skuteční hráči).
+
+**První připojení:** herní data (média) mají 84 MB + klient 20 MB na zařízení; po stažení jsou v cache prohlížeče. Třicet zařízení najednou přes Wi-Fi je zátěž sítě, připojuj postupně.
+
+**Neprovedeno z plánovaného:** simulace zhoršené sítě (ztráty paketů, latence), 45minutový test stability, profilování Lua kódu a ladění podle něj, test 30 skutečných prohlížečů. Skripty (`tests/docker/load_run.sh`, `run_matrix.sh`) na to jsou připravené, ale nestihl jsem je spustit.
 
 ## 4. Bezpečnostní kontrola zvenčí (provedeno, `tests/security_test.sh`)
 

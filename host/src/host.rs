@@ -407,7 +407,8 @@ impl AppState {
         anyhow::ensure!(exe.exists(), "Chybí {}", exe.display());
         let certs = self.data.join("certs");
         let toml = format!(
-            "[[serve]]\nprotocol = \"ws\"\nbind_address = \"[::]:7777\"\n\n[[serve]]\nprotocol = \"wss\"\nbind_address = \"0.0.0.0:7778\"\ntls_cert = \"{}\"\ntls_key = \"{}\"\n\n[invite]\n\n[http_proxy]\nallowed_hosts = []\n",
+            "[[serve]]
+protocol = \"wss\"\nbind_address = \"0.0.0.0:7778\"\ntls_cert = \"{}\"\ntls_key = \"{}\"\n\n[invite]\n\n[http_proxy]\nallowed_hosts = []\n",
             certs.join("server.crt").to_string_lossy().replace('\\', "/"),
             certs.join("server.key").to_string_lossy().replace('\\', "/"),
         );

@@ -125,6 +125,15 @@ fn public_router(s: S) -> Router {
 }
 
 // ------------------------------------------------------------------ administrace (jen loopback)
+/// Existuje naše pravidlo ve Windows Firewallu? (čtení nevyžaduje oprávnění správce)
+fn firewall_rule_exists() -> bool {
+    std::process::Command::new("netsh")
+        .args(["advfirewall", "firewall", "show", "rule", "name=KomenskyCraft-Web"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains("KomenskyCraft-Web"))
+        .unwrap_or(false)
+}
+
 async fn admin_state(State(s): State<S>) -> Json<Value> {
     let st = s.settings.read().unwrap().clone();
     let stats = s.read_stats();
@@ -143,6 +152,7 @@ async fn admin_state(State(s): State<S>) -> Json<Value> {
             "start": format!("http://{ip}:{}/", st.http_port),
         },
         "setup_done": st.setup_done,
+        "firewall_rule": firewall_rule_exists(),
     }))
 }
 
@@ -185,19 +195,27 @@ async fn admin_action(State(s): State<S>, Path(a): Path<String>, body: Option<Js
             }
             "cmd" => { s.mod_cmd(b); Ok(json!("ok")) }
             "firewall" => {
-                // Jedno pravidlo jen pro naše porty a jen pro soukromé/doménové sítě; vyžádá UAC.
+                // Pravidla jen pro naše programy a jen pro místní podsíť (nic do internetu), na všech profilech sítě
+                // (školní síť bývá ve Windows označena jako "veřejná"). Vyžádá UAC. Firewall se nevypíná.
                 let st = s.settings.read().unwrap().clone();
-                let script = format!(
-                    "netsh advfirewall firewall add rule name=KomenskyCraft-TCP dir=in action=allow protocol=TCP localport={},{},7777,7778 profile=private,domain; netsh advfirewall firewall add rule name=KomenskyCraft-UDP dir=in action=allow protocol=UDP localport={} profile=private,domain",
-                    st.https_port, st.http_port, st.game_port
-                );
-                let ps = format!("Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-Command','{}'", script.replace(char::from(39), "''"));
+                let exe = std::env::current_exe().unwrap_or_default();
+                let proxy = s.runtime.join("lwproxy.exe");
+                let mut script = String::from("@echo off\r\n");
+                for n in ["KomenskyCraft-Web", "KomenskyCraft-Proxy", "KomenskyCraft-TCP", "KomenskyCraft-UDP"] {
+                    script.push_str(&format!("netsh advfirewall firewall delete rule name={n} >nul\r\n"));
+                }
+                script.push_str(&format!(
+                    "netsh advfirewall firewall add rule name=KomenskyCraft-Web dir=in action=allow protocol=TCP localport={},{} remoteip=LocalSubnet profile=any program=\"{}\"\r\n",
+                    st.http_port, st.https_port, exe.display()
+                ));
+                script.push_str(&format!(
+                    "netsh advfirewall firewall add rule name=KomenskyCraft-Proxy dir=in action=allow protocol=TCP localport=7778 remoteip=LocalSubnet profile=any program=\"{}\"\r\n",
+                    proxy.display()
+                ));
+                let bat = s.data.join("firewall.cmd");
+                std::fs::write(&bat, script)?;
+                let ps = format!("Start-Process cmd -Verb RunAs -WindowStyle Hidden -ArgumentList '/c','\"{}\"'", bat.display());
                 std::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).spawn()?;
-                Ok(json!("ok"))
-            }
-            "quit" => {
-                let s2 = s.clone();
-                tokio::spawn(async move { s2.shutdown_all().await; std::process::exit(0); });
                 Ok(json!("ok"))
             }
             "reset_world" => {

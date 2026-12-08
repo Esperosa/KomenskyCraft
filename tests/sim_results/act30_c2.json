@@ -1,0 +1,40 @@
+{
+ "players": 30,
+ "duration_s": 600,
+ "server_cpus": 2.0,
+ "mode": "activity",
+ "view": 90,
+ "netem": "",
+ "online_max": 30,
+ "samples_full": 81,
+ "step_p50_ms": 100.6,
+ "step_p95_ms_median": 147.2,
+ "step_p95_ms_worst": 263.8,
+ "step_max_ms_worst": 915.6,
+ "step_max_p95_windows": 806.5,
+ "windows_over_200ms": 58,
+ "windows_over_500ms": 13,
+ "server_cpu_avg_pct": 64.29382716049386,
+ "server_mem_max_mb": 1439.0,
+ "leaves_or_timeouts": 0,
+ "server_errors": 0,
+ "net_down_kbit_per_player_s": 433.87206878980885,
+ "net_up_kbit_per_player_s": 51.110521868365176,
+ "mem_first_half_mb": 1110.2,
+ "mem_second_half_mb": 1359.0,
+ "p95_first_half": 150.2,
+ "p95_second_half": 144.6,
+ "activity": {
+  "chat": 0,
+  "chest": 329,
+  "craft": 1957,
+  "dig": 2134,
+  "fight": 30,
+  "place": 1601
+ },
+ "join_time_s": {
+  "n": 29,
+  "median": 1.0,
+  "max": 5.0
+ }
+}

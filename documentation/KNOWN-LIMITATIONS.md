@@ -4,6 +4,10 @@ Tento dokument je záměrně upřímný: co je ověřeno, co ne.
 
 ## Neověřeno / nesplněno
 
+- **30 aktivních hráčů:** v simulaci server nespadne ani nikoho neodpojí, ale není úplně plynulý (medián p95 kroku 147–159 ms, špičky 0,5–1,4 s). Doporučeno do 15–20 aktivních hráčů na slabším počítači. Zhoršená síť (ztráty, latence) a dlouhý provoz (hodiny) nebyly testovány.
+- **Firewall:** pravidlo (jen programy KomenskyCraft, TCP 8080/8443/7778, jen místní podsíť, všechny profily sítě) vyžaduje UAC. Syntaxi a výsledek v samotném Windows Firewallu jsem na tomto počítači nemohl otestovat bez zvýšených oprávnění; stav pravidla ukazuje administrace.
+- **Tlačítka „Důvěřovat certifikátu na tomto PC“ a „Hrát na tomto PC“** vyvolávají okno Windows/prohlížeč; nezkoušeno.
+
 - **Čistý Windows (VM).** Testováno jen na vývojovém počítači (Windows 11, i7-13700K, 64 GB). Testy na čistých VM (bod 20 zadání) a jejich screenshoty **nebyly provedeny**. Hyper-V je v systému, ale VM s čistými Windows nejsou připraveny.
 - **Slabý hardware.** Cíl „60 FPS v prohlížeči na HP micro“ **není ověřen**. Na vývojovém počítači klient drží ~57 FPS (strop okna 60) v profilech low i high. Skutečný výsledek na HP micro závisí hlavně na jeho GPU.
 - **Zátěž (simulace v Dockeru, viz TESTING.md §3).** Server při 30 simulovaných hráčích a 1 jádru: krok p95 153 ms, špičky do 0,8 s. Neověřeno na HP micro; boti nekopou ani nebojují.
