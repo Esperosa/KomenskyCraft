@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 const base = 'https://192.168.1.133:8443', out = '../screenshots/games';
 import fs from 'node:fs'; fs.mkdirSync(out, { recursive: true });
-const cmd = (o) => fetch('http://127.0.0.1:8099/api/act/cmd', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
+const cmd = (o) => fetch('http://127.0.0.1:8099/api/act/cmd', { method: 'POST', headers: { 'content-type': 'application/json', 'x-kc': '1' }, body: JSON.stringify(o) });
 const stats = async () => (await fetch('http://127.0.0.1:8099/api/state').then(r => r.json())).stats;
 const b = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args: ['--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await b.newContext({ viewport: { width: 1280, height: 720 }, ignoreHTTPSErrors: true });

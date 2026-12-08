@@ -36,6 +36,10 @@ Server obsahuje lobby (platforma vysoko nad světem) a tři hotové mapy, které
 
 **Průběh:** žáci napíšou do chatu (`T`) `/hry` nebo `/lobby` a čekají v lobby. V administraci *Minihry (PvP)* nastavíš režim (**všichni proti všem** / **týmy**, 2–4 týmy), mapu, **výbavu** (Rytíř, Lukostřelec, Tank, Stavitel, Diamantový, Holé ruce nebo vlastní), počet kol, odpočet, hranici a klikneš **Spustit hru**. Hráči se rozdělí do týmů (respektuje se ruční přiřazení), dostanou stejnou výbavu, odpočítá se a začne kolo. Kdo vypadne, nevidí obrazovku smrti, ale stane se **duchem** (neviditelný, létá) a může sledovat ostatní: `/spec` (další hráč), `/spec jméno`, `/spec off`. Po posledním kole se všem vrátí jejich původní inventář a vrátí se do lobby; výsledky jdou do **PvP žebříčku**.
 
+**Učitel a creative:** role *Owner* (Hráči → Role) dává práva ke správě a zapne **creative** jen pro tohoto hráče (všechny předměty v inventáři, klávesa `I`). Ve hře lze přepínat `/gamemode creative` a `/gamemode survival`. Ostatní zůstávají v survivalu.
+
+**Spuštění z chatu (učitel s rolí Moderátor a výš):** `/hrastart` (nebo `/hrastart teams sky`) dá do hry všechny online hráče, `/hrastop` hru ukončí, `/hry` otevře menu s tlačítky.
+
 **Učitel jako duch:** v administraci zadej jméno svého herního účtu a vyber hráče → *Sledovat*. Ve hře také `/duch` (neviditelný), `/spec jméno`.
 
 **Týmy mimo hru:** `/tym červený|modrý|zelený|žlutý|none`, týmový chat `/t zpráva`; jména mají barvu týmu. Učitel týmy přiřazuje nebo rozdělí náhodně v administraci.

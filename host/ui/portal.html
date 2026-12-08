@@ -47,8 +47,8 @@ $('#nick').value=localStorage.getItem('kc_nick')||'';
 const lm=new LiveMap($('#mini'),{});let S={};
 function link(n){const ip=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)?location.hostname:(S.ip||location.hostname);
  return `/play/?go&name=${encodeURIComponent(n)}&address=${ip}&port=${S.game_port||30000}`}
-$('#f').onsubmit=e=>{e.preventDefault();const n=($('#nick').value||'').replace(/[^A-Za-z0-9_]/g,'').slice(0,20),pw=$('#pw').value;const er=$('#e');er.textContent='';
- if(!n){er.textContent='Zadej přezdívku (písmena, čísla, _).';$('#nick').focus();return}
+$('#f').onsubmit=e=>{e.preventDefault();const n=($('#nick').value||'').trim(),pw=$('#pw').value;const er=$('#e');er.textContent='';
+ if(!/^[A-Za-z0-9_]{1,20}$/.test(n)){er.textContent='Přezdívka: 1 až 20 znaků, jen písmena bez diakritiky, číslice a _ (bez mezer a pomlček).';$('#nick').focus();return}
  if(pw.length<4){er.textContent=t('pwshort');$('#pw').focus();return}
  localStorage.setItem('kc_nick',n);try{sessionStorage.setItem('kc_pw',pw)}catch(x){}location.href=link(n)};
 async function tick(){try{S=await jget('/api/status');$('#nm').textContent=S.name;$('#motd').textContent=S.motd;document.title=S.name;

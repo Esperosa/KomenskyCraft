@@ -3,13 +3,15 @@
 use crate::host::{AppState, ADMIN_PORT};
 use axum::{
     body::Body,
-    extract::{Path, Query, State},
+    extract::{Path, Query, Request, State},
+    middleware::{self, Next},
     http::{header, HeaderName, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
     Json, Router,
 };
 use rust_embed::RustEmbed;
+use std::os::windows::process::CommandExt;
 use serde_json::{json, Value};
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
@@ -54,6 +56,10 @@ async fn static_ui(uri: Uri) -> Response {
         "help" => "help.html",
         x => x,
     };
+    // administrační stránky se na veřejném portu nenabízejí
+    if p.starts_with("admin") {
+        return (StatusCode::NOT_FOUND, "404").into_response();
+    }
     asset(p)
 }
 
@@ -127,7 +133,20 @@ fn public_router(s: S) -> Router {
 // ------------------------------------------------------------------ administrace (jen loopback)
 /// Existuje naše pravidlo ve Windows Firewallu? (čtení nevyžaduje oprávnění správce)
 fn firewall_rule_exists() -> bool {
-    std::process::Command::new("netsh")
+    use std::sync::Mutex;
+    static CACHE: Mutex<Option<(std::time::Instant, bool)>> = Mutex::new(None);
+    if let Some((t, v)) = *CACHE.lock().unwrap() {
+        if t.elapsed().as_secs() < 30 {
+            return v;
+        }
+    }
+    let v = firewall_rule_exists_raw();
+    *CACHE.lock().unwrap() = Some((std::time::Instant::now(), v));
+    v
+}
+
+fn firewall_rule_exists_raw() -> bool {
+    std::process::Command::new("netsh").creation_flags(0x0800_0000)
         .args(["advfirewall", "firewall", "show", "rule", "name=KomenskyCraft-Web"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).contains("KomenskyCraft-Web"))
@@ -193,7 +212,10 @@ async fn admin_action(State(s): State<S>, Path(a): Path<String>, body: Option<Js
                 *s.selected_ip.write().unwrap() = b["ip"].as_str().map(|x| x.to_string());
                 Ok(json!("ok"))
             }
-            "cmd" => { s.mod_cmd(b); Ok(json!("ok")) }
+            "cmd" => {
+                anyhow::ensure!(s.mod_cmd(b), "Server neběží, příkaz se neprovedl");
+                Ok(json!("ok"))
+            }
             "firewall" => {
                 // Pravidla jen pro naše programy a jen pro místní podsíť (nic do internetu), na všech profilech sítě
                 // (školní síť bývá ve Windows označena jako "veřejná"). Vyžádá UAC. Firewall se nevypíná.
@@ -215,7 +237,24 @@ async fn admin_action(State(s): State<S>, Path(a): Path<String>, body: Option<Js
                 let bat = s.data.join("firewall.cmd");
                 std::fs::write(&bat, script)?;
                 let ps = format!("Start-Process cmd -Verb RunAs -WindowStyle Hidden -ArgumentList '/c','\"{}\"'", bat.display());
-                std::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).spawn()?;
+                std::process::Command::new("powershell").creation_flags(0x0800_0000).args(["-NoProfile", "-Command", &ps]).spawn()?;
+                Ok(json!("ok"))
+            }
+            "trust_ca" => {
+                // Certifikát do úložiště aktuálního uživatele na tomto počítači (Windows zobrazí potvrzovací okno).
+                let ca = s.data.join("certs/ca.crt");
+                std::process::Command::new("certutil").creation_flags(0x0800_0000).args(["-user", "-addstore", "Root"]).arg(&ca).spawn()?;
+                Ok(json!("ok"))
+            }
+            "open_game" => {
+                let st = s.settings.read().unwrap().clone();
+                let url = format!("https://{}:{}/", s.lan_ip(), st.https_port);
+                std::process::Command::new("cmd").creation_flags(0x0800_0000).args(["/c", "start", "", &url]).spawn()?;
+                Ok(json!("ok"))
+            }
+            "quit" => {
+                let s2 = s.clone();
+                tokio::spawn(async move { s2.shutdown_all().await; std::process::exit(0); });
                 Ok(json!("ok"))
             }
             "reset_world" => {
@@ -278,10 +317,31 @@ fn admin_router(s: S) -> Router {
         .route("/act/:a", post(admin_action))
         .route("/log/:w", get(admin_log))
         .route("/export", get(admin_export))
-        .route("/import", post(admin_import))
+        .route("/import", post(admin_import).layer(axum::extract::DefaultBodyLimit::max(4usize << 30)))
         .route("/metrics", get(api_metrics))
         .route("/qr", get(api_qr))
         .with_state(s)
+}
+
+/// Ochrana administrace: jen Host 127.0.0.1/localhost (DNS rebinding) a u POST vlastní hlavička
+/// (cizí web ji bez povolení CORS poslat nemůže, tím je zablokováno CSRF).
+async fn guard(req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let host_ok = h
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v == format!("127.0.0.1:{ADMIN_PORT}") || v == format!("localhost:{ADMIN_PORT}"))
+        .unwrap_or(false);
+    let origin_ok = h
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .map(|o| o == format!("http://127.0.0.1:{ADMIN_PORT}") || o == format!("http://localhost:{ADMIN_PORT}"))
+        .unwrap_or(true);
+    let post_ok = req.method() != axum::http::Method::POST || h.get("x-kc").is_some();
+    if !host_ok || !origin_ok || !post_ok {
+        return (StatusCode::FORBIDDEN, "zakázáno").into_response();
+    }
+    next.run(req).await
 }
 
 fn admin_full(s: S) -> Router {
@@ -291,6 +351,7 @@ fn admin_full(s: S) -> Router {
             let p = uri.path().trim_start_matches('/');
             asset(if p.is_empty() { "admin.html" } else { p })
         })
+        .layer(middleware::from_fn(guard))
 }
 
 // ------------------------------------------------------------------ spuštění

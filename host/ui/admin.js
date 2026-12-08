@@ -18,10 +18,10 @@ function gform(){const g=ST.game||{},c=g.cfg||{};
  const maps=Object.entries(g.maps||{arena:'Kolosseum',sky:'Nebeské ostrovy',fort:'Pevnost týmů'});
  return `<div class="grid g2">
  <div class="card"><h2>Nastavení hry</h2>
-  <label>Režim</label>${sel('g_mode',[['ffa','Všichni proti všem'],['teams','Týmy']],c.mode)}
+  <label>Režim</label><div onchange="gMode()">${sel('g_mode',[['ffa','Všichni proti všem'],['teams','Týmy']],c.mode)}</div>
   <label>Mapa</label>${sel('g_arena',maps,c.arena)}<p class="hint">Kolosseum = kruhová aréna s hranicí · Nebeské ostrovy = ostrovy nad propastí · Pevnost týmů = dvě pevnosti (jen pro týmy).</p>
   <label>Výbava (kit)</label>${sel('g_kit',(g.kits||[]).map(k=>[k.id,k.name]),c.kit)}
-  <div class="grid g2" style="gap:0 12px"><div><label>Počet kol</label><input id="g_rounds" type="number" min="1" max="15" value="${c.rounds||3}"></div><div><label>Počet týmů</label><input id="g_teams" type="number" min="2" max="4" value="${c.teams||2}"></div>
+  <div class="grid g2" style="gap:0 12px"><div><label>Počet kol</label><input id="g_rounds" type="number" min="1" max="15" value="${c.rounds||3}"></div><div id="g_teams_wrap" ${c.mode==='teams'?'':'hidden'}><label>Počet týmů</label><input id="g_teams" type="number" min="2" max="4" value="${c.teams||2}"></div>
   <div><label>Min. hráčů</label><input id="g_min" type="number" min="1" max="60" value="${c.min_players||2}"></div><div><label>Odpočet (s)</label><input id="g_cd" type="number" min="3" max="60" value="${c.countdown||10}"></div>
   <div><label>Hranice začne za (s)</label><input id="g_grace" type="number" min="0" max="600" value="${c.grace||45}"></div><div><label>Zmenšování (s)</label><input id="g_shrink" type="number" min="10" max="900" value="${c.shrink||120}"></div>
   <div><label>Limit kola (s)</label><input id="g_rt" type="number" min="60" max="1800" value="${c.round_time||420}"></div></div>
@@ -29,6 +29,8 @@ function gform(){const g=ST.game||{},c=g.cfg||{};
   <label class="chk"><input type="checkbox" id="g_ff" ${c.friendly_fire?'checked':''}> Zásahy vlastních (friendly fire)</label>
   <label class="chk"><input type="checkbox" id="g_auto" ${c.auto?'checked':''}> Po konci hry automaticky další</label>
   <label class="chk"><input type="checkbox" id="g_spvp" ${c.survival_pvp?'checked':''}> PvP i ve světě (mimo minihry)</label>
+  <label class="chk"><input type="checkbox" id="g_staff"> Zahrnout i učitele (účty s rolí Moderátor a výš) do hry</label>
+  <p class="hint"><b>Spustit hru</b> dá do hry automaticky <b>všechny online hráče</b>, žáci nemusí nic psát. Ve hře umí totéž učitel příkazem <code>/hrastart</code> (nebo <code>/hrastart teams sky</code>), <code>/hrastop</code> ukončí, nebo tlačítky v menu <code>/hry</code>.</p>
   <p class="row"><button onclick="gSave()">Uložit</button><button class="p" onclick="gStart()">▶ Spustit hru</button><button class="d" onclick="gcmd({cmd:'game_stop'},'Hra ukončena')">■ Ukončit</button></p>
  </div>
  <div class="card"><h2>Lobby a hráči</h2><p class="small mut">Hráč se připojí do lobby příkazem <code>/hry</code> nebo <code>/lobby</code>. Učitel může poslat všechny najednou.</p>
@@ -45,9 +47,10 @@ function gform(){const g=ST.game||{},c=g.cfg||{};
   <h3 style="margin-top:12px">Vlastní výbava</h3>
   <label>Název</label><input id="k_name" placeholder="Moje výbava"><label>Předměty (jeden na řádek, např. <code>mcl_tools:sword_iron</code> nebo <code>mcl_core:cobble 64</code>)</label><textarea id="k_items" rows="5"></textarea><label>Brnění (po řádcích)</label><textarea id="k_armor" rows="3"></textarea><p><button onclick="gKitSave()">Uložit výbavu</button></p></div>
  <div class="card"><h2>Týmy</h2><p class="row"><button onclick="gcmd({cmd:'team_auto',teams:+val('g_teams')},'Týmy rozděleny')">Rozdělit online hráče náhodně</button><button onclick="gcmd({cmd:'team_clear'},'Týmy zrušeny')">Zrušit týmy</button></p><div id="g_teamlist"></div></div></div>`}
+function gMode(){const w=$('#g_teams_wrap');if(w)w.hidden=val('g_mode')!=='teams'}
 function gCfg(){return {mode:val('g_mode'),arena:val('g_arena'),kit:val('g_kit'),rounds:num('g_rounds'),teams:num('g_teams'),min_players:num('g_min'),countdown:num('g_cd'),grace:num('g_grace'),shrink:num('g_shrink'),round_time:num('g_rt'),border:chk('g_border'),friendly_fire:chk('g_ff'),auto:chk('g_auto'),survival_pvp:chk('g_spvp')}}
 async function gSave(){await gcmd({cmd:'game_cfg',...gCfg()},'Uloženo')}
-async function gStart(){await gcmd({cmd:'game_start',...gCfg()},'Spouštím hru (hráči musí být v lobby)')}
+async function gStart(){await gcmd({cmd:'game_start',everyone:true,include_staff:chk('g_staff'),...gCfg()},'Spouštím hru pro všechny online hráče')}
 async function gSpec(){localStorage.setItem('kc_me',val('g_me'));await gcmd({cmd:'spec',name:val('g_me'),target:val('g_target')},'Sleduješ hráče')}
 async function gSpecOff(){await gcmd({cmd:'spec_off',name:val('g_me')},'Konec sledování')}
 async function gKit(id){await gcmd({cmd:'kit_give',kit:id,name:'all'},'Výbava rozdána')}
@@ -100,9 +103,15 @@ async function saveSet(){await putSettings({server_name:val('s_server_name'),mot
 async function saveBk(){await putSettings({backup_minutes:num('bm'),backup_keep:num('bk')});toast('Uloženo')}
 async function saveAnn(){await putSettings({announcement:val('ann')});toast('Uloženo')}
 async function newWorld(){if(!confirm('Vytvořit nový svět? Současný se uloží stranou.'))return;await putSettings({world_name:val('wn'),seed:val('ws'),world_size:num('wz')});await act('reset_world',{});await act('start',{},'Nový svět vytvořen')}
-async function impW(){const f=$('#imp').files[0];if(!f)return;if(!confirm('Importovat a nahradit aktuální svět?'))return;const r=await fetch('/api/import',{method:'POST',body:f});toast(r.ok?'Importováno':'Import selhal');refresh()}
+async function impW(){const f=$('#imp').files[0];if(!f)return;if(!confirm('Importovat a nahradit aktuální svět?'))return;const r=await fetch('/api/import',{method:'POST',headers:{'x-kc':'1'},body:f});toast(r.ok?'Importováno':'Import selhal');refresh()}
 const pc=(c,n)=>act('cmd',{cmd:c,name:n},'Hotovo');const coin=(n,v)=>act('cmd',{cmd:'coins',name:n,value:v},'Mince upraveny');
-function roleDlg(n){const r=prompt('Role pro '+n+':\n1 = Player\n2 = Spectator\n3 = Moderator\n4 = Administrator\n5 = Owner');const P={1:[['interact','shout','home'],['kick','ban','teleport','bring','give','settime','server','privs','basic_privs','fly','fast','noclip']],2:[['shout'],['interact','kick','ban','teleport','bring','give','settime','server','privs','basic_privs']],3:[['interact','shout','home','kick','teleport','bring','fly'],['ban','give','server','privs','basic_privs']],4:[['interact','shout','home','kick','ban','teleport','bring','give','settime','fly','fast','noclip'],['server','privs','basic_privs']],5:[['interact','shout','home','kick','ban','teleport','bring','give','settime','fly','fast','noclip','server','privs','basic_privs'],[]]}[r];if(!P)return;act('cmd',{cmd:'grant',name:n,privs:P[0]});act('cmd',{cmd:'revoke',name:n,privs:P[1]},'Role nastavena')}
+async function roleDlg(n){const r=prompt(['Role pro '+n+':','1 = Player','2 = Spectator','3 = Moderator','4 = Administrator','5 = Owner (včetně creative)'].join(String.fromCharCode(10)));
+ const ALL=['interact','shout','home','kick','ban','teleport','bring','give','settime','fly','fast','noclip','server','privs','basic_privs'];
+ const G={1:['interact','shout','home'],2:['shout'],3:['interact','shout','home','kick','teleport','bring','fly'],4:['interact','shout','home','kick','ban','teleport','bring','give','settime','fly','fast','noclip'],5:ALL}[r];if(!G){if(r!==null)toast('Zadej číslo 1 až 5');return}
+ await jpost('/api/act/cmd',{cmd:'revoke',name:n,privs:ALL.filter(x=>!G.includes(x))}).catch(e=>toast('⚠ '+e.message));
+ await jpost('/api/act/cmd',{cmd:'grant',name:n,privs:G}).catch(e=>toast('⚠ '+e.message));
+ await jpost('/api/act/cmd',{cmd:'gamemode',name:n,mode:r==='5'?'creative':'survival'}).catch(()=>{});
+ toast(r==='5'?'Owner nastaven: creative (všechny předměty, klávesa I). Zpět: /gamemode survival':'Role nastavena')}
 function giveDlg(n){const i=prompt('Předmět (např. mcl_core:diamond 5):','mcl_core:diamond 3');if(i)act('cmd',{cmd:'give',name:n,item:i},'Předmět odeslán')}
 async function showLog(w){const r=await fetch('/api/log/'+w);$('#logv').textContent=await r.text()}
 /* průvodce prvním spuštěním */

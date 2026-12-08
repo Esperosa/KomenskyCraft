@@ -1,3 +1,4 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! KomenskyCraft – hostitelská aplikace.
 //! Spouští Luanti server (VoxeLibre), WebSocket proxy pro prohlížeč a HTTPS web
 //! (portál, hra, mapa, tabule, statistiky) a nabízí lokální administrační okno.
@@ -9,6 +10,10 @@ mod web;
 use std::sync::Arc;
 
 fn main() {
+    // Jediná instance: pokud už administrace naslouchá, další spuštění skončí (jinak by dvě instance sdílely svět)
+    if std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], host::ADMIN_PORT)), std::time::Duration::from_millis(400)).is_ok() {
+        std::process::exit(1);
+    }
     let _ = rustls::crypto::ring::default_provider().install_default();
     let state = host::AppState::new();
     let headless = std::env::args().any(|a| a == "--headless");

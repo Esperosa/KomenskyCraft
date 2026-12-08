@@ -142,6 +142,7 @@ end
 
 local map_timer = 0
 local function update_map()
+  local budget = 6  -- nejvýše 6 dlaždic na průchod, aby při mnoha hráčích nevznikl lag
   for _, p in ipairs(core.get_connected_players()) do
     local pos = p:get_pos()
     local bx, bz = math.floor(pos.x / 16), math.floor(pos.z / 16)
@@ -149,7 +150,8 @@ local function update_map()
     for dx = -2, 2 do for dz = -2, 2 do
      if not skip then
       local key = (bx + dx) .. "," .. (bz + dz)
-      if not tiles[key] or (dx == 0 and dz == 0) then
+      if budget > 0 and (not tiles[key] or (dx == 0 and dz == 0 and math.random(4) == 1)) then
+        budget = budget - 1
         local png = render_column_tile(bx + dx, bz + dz, math.floor(pos.y))
         if png and tiles[key] ~= png then tiles[key] = png; dirty = true end
       end
@@ -406,6 +408,10 @@ local HANDLERS = {
   grant = function(a) local p = core.get_player_privs(a.name); for _, k in ipairs(a.privs or {}) do p[k] = true end core.set_player_privs(a.name, p) end,
   revoke = function(a) local p = core.get_player_privs(a.name); for _, k in ipairs(a.privs or {}) do p[k] = nil end core.set_player_privs(a.name, p) end,
   coins = function(a) ps(a.name).coins = (ps(a.name).coins or 0) + (tonumber(a.value) or 0) end,
+  gamemode = function(a)
+    local p = core.get_player_by_name(a.name or "")
+    if p and mcl_gamemode and mcl_gamemode.set_gamemode and (a.mode == "creative" or a.mode == "survival") then mcl_gamemode.set_gamemode(p, a.mode) end
+  end,
   save = function() save_json("pstats", pstats); save_json("tiles", tiles) end,
 }
 local cmd_acc = 0
@@ -415,11 +421,13 @@ core.register_globalstep(function(dt)
   cmd_acc = 0
   local f = io.open(stopfile, "r")
   if f then f:close(); os.remove(stopfile); core.request_shutdown("Server se vypíná, svět je uložen.", false, 0); return end
-  f = io.open(cmdfile, "r")
+  local procfile = cmdfile .. ".proc"
+  if not os.rename(cmdfile, procfile) then return end
+  f = io.open(procfile, "r")
   if not f then return end
   local lines = {}
   for l in f:lines() do lines[#lines + 1] = l end
-  f:close(); os.remove(cmdfile)
+  f:close(); os.remove(procfile)
   for _, l in ipairs(lines) do
     local a = core.parse_json(l)
     if a and HANDLERS[a.cmd] then

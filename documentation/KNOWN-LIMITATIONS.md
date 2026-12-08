@@ -4,6 +4,8 @@ Tento dokument je záměrně upřímný: co je ověřeno, co ne.
 
 ## Neověřeno / nesplněno
 
+- **Otevřené nálezy revize:** firewallový skript leží před spuštěním s UAC v uživatelské složce, kořenová CA není omezená na jména, souběh záloh, přerušení zálohy při plném disku, neobnovující se panel Minihry při pozdním načtení, chybějící popisky formulářů pro čtečky, potomci (luanti/proxy) nejsou svázáni s aplikací při jejím pádu (po pádu je nutné je ukončit ručně).
+
 - **30 aktivních hráčů:** v simulaci server nespadne ani nikoho neodpojí, ale není úplně plynulý (medián p95 kroku 147–159 ms, špičky 0,5–1,4 s). Doporučeno do 15–20 aktivních hráčů na slabším počítači. Zhoršená síť (ztráty, latence) a dlouhý provoz (hodiny) nebyly testovány.
 - **Firewall:** pravidlo (jen programy KomenskyCraft, TCP 8080/8443/7778, jen místní podsíť, všechny profily sítě) vyžaduje UAC. Syntaxi a výsledek v samotném Windows Firewallu jsem na tomto počítači nemohl otestovat bez zvýšených oprávnění; stav pravidla ukazuje administrace.
 - **Tlačítka „Důvěřovat certifikátu na tomto PC“ a „Hrát na tomto PC“** vyvolávají okno Windows/prohlížeč; nezkoušeno.

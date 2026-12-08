@@ -49,6 +49,7 @@ PY
 done
 docker exec kc-sim-server cat /sim/world/kc/activity.json > "$OUT/$TAG.activity.json" 2>/dev/null || echo '{}' > "$OUT/$TAG.activity.json"
 docker exec kc-sim-server cat /sim/world/kc/gametest_result.json > "$OUT/$TAG.gametest.json" 2>/dev/null || true
+docker cp kc-sim-server:/sim/world/profiler "$OUT/$TAG.profiler" >/dev/null 2>&1 || true
 docker logs kc-sim-server 2>&1 > "$OUT/$TAG.server.full.log" || true
 grep -cE "leaves game|timed out" "$OUT/$TAG.server.full.log" > "$OUT/$TAG.leaves.txt" || echo 0 > "$OUT/$TAG.leaves.txt"
 grep -cE "ERROR\[|stack traceback" "$OUT/$TAG.server.full.log" > "$OUT/$TAG.errors.txt" || echo 0 > "$OUT/$TAG.errors.txt"

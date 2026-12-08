@@ -83,6 +83,32 @@ Roboti (nativní klienti, pohyb po světě po 4,3 bloku/s + těžba, stavění, 
 
 **Neprovedeno z plánovaného:** simulace zhoršené sítě (ztráty paketů, latence), 45minutový test stability, profilování Lua kódu a ladění podle něj, test 30 skutečných prohlížečů. Skripty (`tests/docker/load_run.sh`, `run_matrix.sh`) na to jsou připravené, ale nestihl jsem je spustit.
 
+
+## 3e. Revize dvěma nezávislými recenzenty a opravy (verze 1.3.1)
+
+Dva agenti nezávisle prošli kód (Lua mody miniher a jádra; hostitelská aplikace a webové UI) a našli desítky nálezů. Opraveno a ověřeno:
+
+| Nález | Oprava | Ověření |
+|---|---|---|
+| Administrace bez ochrany proti CSRF a DNS rebindingu (cizí web mohl zastavit server nebo přepsat nastavení) | kontrola hlavičky Host, Origin a vlastní hlavičky `x-kc` u POST | POST bez hlavičky, cizí Host a cizí Origin vrací 403 |
+| Druhé spuštění aplikace mohlo poškodit rozbalení a svět | jediná instance (kontrola portu administrace) | druhé spuštění skončí |
+| Restart/odpojení uprostřed hry: inventář a práva ducha se ztratily, duch zůstal s fly/noclip | uložení inventáře a ducha na disk, obnova při připojení, ghost_off při odpojení a vypnutí | test 3 her projde, inventáře i práva se vracejí |
+| `/spec` na sebe, `/spec off` ve hře, změna nastavení za běhu hry | kontroly a omezení | test miniher |
+| Remíza určena náhodně, odpočty staré hry rušily novou | skutečná remíza, identifikátor hry | v testu 2 hry skončily remízou |
+| Stavba mapy na pevný časovač (hráči mohli spadnout) | čekání na dokončení zápisu | test miniher |
+| Fronta příkazů mohla ztratit příkaz, příkazy zapsané při vypnutém serveru se provedly až později | atomické přejmenování; příkaz při vypnutém serveru odmítnut | – |
+| `admin.html` dostupný i na veřejném portu | whitelist | 404 |
+| Souřadnice hráčů na veřejné mapě během hry | skryty na `/map` (radar na tabuli je ponechán záměrně) | – |
+| Role: snížení role neodebralo práva; Owner nezískal creative | přesné nastavení práv, Owner = creative přes `/gamemode` | nezkoušeno na živém účtu |
+| Přezdívka na portálu se tiše upravovala | přísná validace | – |
+| Mapa: špičky při 30 hráčích | limit dlaždic na průchod | – |
+
+Spuštění hry jedním kliknutím (**„Spustit hru“ dá do hry všechny online hráče**): ověřeno se 6 klienty proti sestavě pro Windows (odpočet, rozdělení 3 + 3, běh, zastavení). Bezpečnostní kontrola 25/25.
+
+**Dosud neopraveno z revize (střední a malé):** soubory firewallu jsou před spuštěním s UAC v uživatelské složce (okénko pro útok shodným uživatelem), kořenová CA bez omezení jmen, zálohy při plném disku, souběh záloh, panel Minihry se neobnovuje při zpožděném načtení, přístupnost (popisky formulářů, zavírání menu), potomci (luanti, proxy) nejsou svázáni s aplikací při jejím pádu. Podrobnosti viz KNOWN-LIMITATIONS.
+
+**Síť (zhoršená):** 30 nativních klientů, 2 % ztrát a zpoždění 60 ± 15 ms: všichni připojeni, 0 odpojení, ale připojení trvalo median 18 s (max 103 s). 5 % ztrát a 120 ± 30 ms: za 5 minut bylo online 26 z 30, median připojení 41 s; nikdo se neodpojil. Prohlížečové klienty (WebSocket přes TCP) jsem takto netestoval. Server při zhoršené síti běžel stejně (p95 kroku 150 ms).
+
 ## 4. Bezpečnostní kontrola zvenčí (provedeno, `tests/security_test.sh`)
 
 ```

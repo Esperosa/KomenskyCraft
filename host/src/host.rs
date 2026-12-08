@@ -360,12 +360,20 @@ impl AppState {
     }
 
     pub async fn start_all(self: &Arc<Self>) -> anyhow::Result<()> {
-        *self.desired_running.lock().unwrap() = true;
         self.ensure_world()?;
         self.write_server_conf();
         self.ensure_certs()?;
-        self.start_luanti().await?;
-        self.start_proxy().await?;
+        // příznak nastavíme až po přípravě, aby dohled nespouštěl server s rozpracovanou konfigurací
+        *self.desired_running.lock().unwrap() = true;
+        if let Err(e) = async {
+            self.start_luanti().await?;
+            self.start_proxy().await
+        }
+        .await
+        {
+            *self.desired_running.lock().unwrap() = false;
+            return Err(e);
+        }
         *self.started_at.lock().unwrap() = Some(Instant::now());
         self.event("Server spuštěn");
         Ok(())
@@ -483,12 +491,22 @@ protocol = \"wss\"\nbind_address = \"0.0.0.0:7778\"\ntls_cert = \"{}\"\ntls_key 
     }
 
     // ------------------------------------------------------------------ příkazy do modu
-    pub fn mod_cmd(&self, v: serde_json::Value) {
+    /// Pošle příkaz modu; vrací false, pokud server neběží (příkaz se nezapíše, aby se neprovedl až po dalším startu).
+    pub fn mod_cmd(&self, v: serde_json::Value) -> bool {
         use std::io::Write;
+        let running = match self.luanti.try_lock() {
+            Ok(mut g) => g.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false),
+            Err(_) => true, // právě se startuje/zastavuje; zámek drží jiná operace
+        };
+        if !running && v["cmd"] != "save" {
+            return false;
+        }
         let p = self.world_dir().join("kc/cmd.queue");
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
             let _ = writeln!(f, "{}", v);
+            return true;
         }
+        false
     }
 
     /// Stav miniher (kc/game.json) z modu kc_games.
@@ -516,8 +534,25 @@ protocol = \"wss\"\nbind_address = \"0.0.0.0:7778\"\ntls_cert = \"{}\"\ntls_key 
         let players: Vec<serde_json::Value> = st["players"].as_array().cloned().unwrap_or_default().into_iter()
             .map(|p| serde_json::json!({"name": p["name"], "x": p["x"], "y": p["y"], "z": p["z"]})).collect();
         let g = |k: &str| game.get(k).cloned().unwrap_or(serde_json::Value::Null);
+        let in_game = matches!(game["state"].as_str(), Some("countdown") | Some("running") | Some("roundend"));
+        let strip = |v: serde_json::Value| -> serde_json::Value {
+            if !in_game {
+                return v;
+            }
+            let mut v = v;
+            if let Some(a) = v.as_array_mut() {
+                for p in a.iter_mut() {
+                    if let Some(o) = p.as_object_mut() {
+                        for k in ["x", "y", "z"] {
+                            o.remove(k);
+                        }
+                    }
+                }
+            }
+            v
+        };
         serde_json::json!({
-            "online": st["online"], "players": players, "tod": st["tod"], "spawn": st["spawn"], "uptime": st["uptime"],
+            "online": st["online"], "players": strip(serde_json::Value::Array(players)), "tod": st["tod"], "spawn": st["spawn"], "uptime": st["uptime"],
             "game": {
                 "state": g("state"), "mode": g("mode"), "arena": g("arena"), "arena_name": g("arena_name"), "kit_name": g("kit_name"),
                 "round": g("round"), "rounds": g("rounds"), "time_left": g("time_left"), "countdown": g("countdown"),

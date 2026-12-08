@@ -11,13 +11,13 @@ aside{width:290px;overflow:auto;padding:var(--pad);border-left:1px solid var(--l
 @media (max-width:760px){main{flex-direction:column}aside{width:auto;max-height:34vh;border-left:0;border-top:1px solid var(--line)}}
 </style></head>
 <body><header id="top"></header>
-<div class="bar2"><h1 data-i="map">Živá mapa</h1><span class="chip" id="info"></span><span class="sp"></span><label class="chk" style="margin:0"><input type="checkbox" id="lay-pl" checked> <span data-i="players">Hráči</span></label></div>
+<div class="bar2"><h1 data-i="map">Živá mapa</h1><span class="chip" id="info"></span><span class="chip warn" id="zone" hidden>Hráči jsou v lobby/minihře – sleduj <a href="/display?mode=game">herní přehled</a></span><span class="sp"></span><label class="chk" style="margin:0"><input type="checkbox" id="lay-pl" checked> <span data-i="players">Hráči</span></label></div>
 <main><div class="mapwrap"><canvas id="m" aria-label="Mapa světa"></canvas><div class="zoom"><button id="zi" aria-label="Přiblížit">+</button><button id="zo" aria-label="Oddálit">−</button></div></div>
 <aside><h3 data-i="players">Hráči</h3><div id="pl" class="small pl"></div><h3 style="margin-top:14px" data-i="legend">Legenda</h3><p class="small mut" data-i="maplegend"></p></aside></main>
 <script src="/kc.js"></script><script src="/lang.js"></script><script src="/map.js"></script><script>
 topbar('/map');applyI18n();const lm=new LiveMap($('#m'),{});let n=0;
 $('#zi').onclick=()=>lm.zoomBy&&lm.zoomBy(1.4);$('#zo').onclick=()=>lm.zoomBy&&lm.zoomBy(1/1.4);
-async function tick(){try{const s=await jget('/api/stats');const pl=$('#lay-pl').checked?s.players:[];lm.setPlayers(pl,s.spawn);$('#pl').innerHTML=(s.players||[]).map(p=>`<div><b>${esc(p.name)}</b> <span class="mut">${p.x}, ${p.y}, ${p.z}</span></div>`).join('')||'<span class="mut">Nikdo nehraje.</span>';$('#info').textContent=`${s.online||0} online`;}catch(e){}
+async function tick(){try{const s=await jget('/api/stats');const pl=$('#lay-pl').checked?s.players:[];lm.setPlayers(pl,s.spawn);$('#pl').innerHTML=(s.players||[]).map(p=>`<div><b>${esc(p.name)}</b> <span class="mut">${p.x}, ${p.y}, ${p.z}</span></div>`).join('')||'<span class="mut">Nikdo nehraje.</span>';$('#info').textContent=`${s.online||0} online`;const inz=(s.players||[]).filter(p=>p.x>=1400&&p.z>=1400);$('#zone').hidden=!inz.length;const out=(s.players||[]).filter(p=>!(p.x>=1400&&p.z>=1400));if(out.length&&!lm.tiles.size&&!lm._c){lm._c=1;lm.centerOn(out.reduce((a,p)=>a+p.x,0)/out.length,out.reduce((a,p)=>a+p.z,0)/out.length)}}catch(e){}
  if(n++%3===0)await lm.loadTiles()}
 tick();setInterval(tick,4000);
 </script></body></html>
