@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 const out = '../screenshots/ux';
 const VPS = { phone: [390, 844], tablet: [820, 1180], laptop: [1366, 768] };
-const PANELS = ['overview', 'worlds', 'players', 'monitor', 'net', 'backup', 'settings'];
+const PANELS = ['games', 'overview', 'worlds', 'players', 'monitor', 'net', 'backup', 'settings'];
 const b = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
 const problems = [];
 for (const [vn, [w, h]] of Object.entries(VPS)) {

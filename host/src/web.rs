@@ -69,12 +69,12 @@ async fn api_status(State(s): State<S>) -> Json<Value> {
         "tod": stats["tod"], "announcement": st.announcement, "ip": s.lan_ip(), "game_port": st.game_port,
         "https_port": st.https_port, "http_port": st.http_port, "registration_open": st.registration_open,
         "code_required": !st.registration_code.is_empty(), "rotate_secs": st.rotate_secs, "spawn": stats["spawn"],
-        "quests": stats["quests"], "creative": st.creative, "pvp": st.pvp,
+        "creative": st.creative, "pvp": st.pvp, "game_state": s.read_game()["state"],
     }))
 }
 
 async fn api_stats(State(s): State<S>) -> Json<Value> {
-    Json(s.read_stats())
+    Json(s.read_public())
 }
 
 async fn api_map(State(s): State<S>) -> Response {
@@ -134,7 +134,7 @@ async fn admin_state(State(s): State<S>) -> Json<Value> {
     let mem = s.metrics.lock().unwrap().back().cloned();
     Json(json!({
         "settings": st, "running": running, "uptime": up, "ips": *s.ips.read().unwrap(), "ip": ip,
-        "stats": stats, "backups": s.list_backups(), "last_backup": *s.last_backup.lock().unwrap(),
+        "stats": stats, "game": s.read_game(), "backups": s.list_backups(), "last_backup": *s.last_backup.lock().unwrap(),
         "event": *s.last_event.lock().unwrap(), "crashes": *s.crashes.lock().unwrap(), "sample": mem,
         "links": {
             "play": format!("https://{ip}:{}/", st.https_port), "map": format!("https://{ip}:{}/map", st.https_port),

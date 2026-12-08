@@ -269,11 +269,11 @@ impl AppState {
         kv("max_users", s.max_players.to_string());
         kv("creative_mode", s.creative.to_string());
         kv("enable_damage", "true".into());
-        kv("enable_pvp", s.pvp.to_string());
+        kv("enable_pvp", "true".into()); // PvP řídí mod kc_games (hry, týmy, nastavení survival PvP)
         kv("mobs_spawn", s.mobs.to_string());
         kv("mcl_difficulty", match s.difficulty.as_str() { "peaceful" => "0", "easy" => "1", "hard" => "3", _ => "2" }.into());
         kv("default_privs", "interact,shout,home".into());
-        kv("mapgen_limit", s.world_size.min(31000).to_string());
+        kv("mapgen_limit", s.world_size.clamp(2500, 31000).to_string()); // lobby a arény leží kolem x,z=1500..2100
         if !s.seed.trim().is_empty() {
             kv("fixed_map_seed", s.seed.trim().to_string());
         }
@@ -320,18 +320,23 @@ impl AppState {
                 "gameid = voxelibre\nbackend = sqlite3\nplayer_backend = sqlite3\nauth_backend = sqlite3\nmod_storage_backend = sqlite3\nworld_name = KomenskyCraft\n",
             )?;
         }
-        // Mod kc_core se při každém startu obnoví z dodané verze.
-        let src = self.runtime.join("mods/kc_core");
-        let dst = w.join("worldmods/kc_core");
-        if src.exists() {
-            let _ = std::fs::remove_dir_all(&dst);
-            copy_dir(&src, &dst)?;
+        // Mody KomenskyCraft (kc_core, kc_games, …) se při každém startu obnoví z dodané verze.
+        let mods_src = self.runtime.join("mods");
+        if let Ok(rd) = std::fs::read_dir(&mods_src) {
+            for e in rd.flatten() {
+                if e.path().is_dir() {
+                    let dst = w.join("worldmods").join(e.file_name());
+                    let _ = std::fs::remove_dir_all(&dst);
+                    copy_dir(&e.path(), &dst)?;
+                }
+            }
         }
         std::fs::create_dir_all(w.join("kc"))?;
         let s = self.settings.read().unwrap().clone();
         let cfg = serde_json::json!({
             "registration_code": s.registration_code,
             "registration_open": s.registration_open,
+            "pvp": s.pvp,
         });
         std::fs::write(w.join("kc/config.json"), cfg.to_string())?;
         let _ = std::fs::remove_file(w.join("kc/stop.flag"));
@@ -475,6 +480,34 @@ impl AppState {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
             let _ = writeln!(f, "{}", v);
         }
+    }
+
+    /// Stav miniher (kc/game.json) z modu kc_games.
+    pub fn read_game(&self) -> serde_json::Value {
+        std::fs::read_to_string(self.world_dir().join("kc/game.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({"state": "idle", "players": [], "alive": [], "teams": [], "queue": [], "board": []}))
+    }
+
+    /// Veřejná data: jen to, co smí vidět hráči (kdo je online, stav her, PvP tabulky).
+    /// Osobní statistiky (těžba, stavění, čas, mince, smrti) jsou jen v administraci.
+    pub fn read_public(&self) -> serde_json::Value {
+        let st = self.read_stats();
+        let game = self.read_game();
+        let players: Vec<serde_json::Value> = st["players"].as_array().cloned().unwrap_or_default().into_iter()
+            .map(|p| serde_json::json!({"name": p["name"], "x": p["x"], "y": p["y"], "z": p["z"]})).collect();
+        let g = |k: &str| game.get(k).cloned().unwrap_or(serde_json::Value::Null);
+        serde_json::json!({
+            "online": st["online"], "players": players, "tod": st["tod"], "spawn": st["spawn"], "uptime": st["uptime"],
+            "game": {
+                "state": g("state"), "mode": g("mode"), "arena": g("arena"), "arena_name": g("arena_name"), "kit_name": g("kit_name"),
+                "round": g("round"), "rounds": g("rounds"), "time_left": g("time_left"), "countdown": g("countdown"),
+                "border_r": g("border_r"), "border_r0": g("border_r0"), "center": g("center"), "alive": g("alive"),
+                "players": g("players"), "teams": g("teams"), "queue": g("queue"), "scores": g("scores"), "winner": g("winner"), "last": g("last"),
+            },
+            "pvp_board": g("board"),
+        })
     }
 
     pub fn read_stats(&self) -> serde_json::Value {

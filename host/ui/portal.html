@@ -35,9 +35,10 @@
  <div class="stack">
   <section class="card"><h2 data-i="news">Oznámení</h2><p id="ann" class="mut">—</p><h3 data-i="latest">Právě hrají</h3><div class="pl" id="pl"></div></section>
   <section class="card"><h2 data-i="scan">Připoj se</h2><div class="qr"><img id="mini-qr" alt="QR kód odkazu na hru" width="120" height="120"><p class="small mut">Naskenuj telefonem nebo tabletem. Stejná adresa funguje na všech zařízeních ve školní síti.</p></div></section>
-  <section class="card"><h2 data-i="leaderboard">Žebříčky</h2><div class="tw"><table><thead><tr><th>#</th><th>Hráč</th><th class="n" data-i="dug">Vytěženo</th><th class="n" data-i="placed">Postaveno</th><th class="n" data-i="quests">Úkoly</th></tr></thead><tbody id="lb"></tbody></table></div><p style="margin-bottom:0"><a href="/stats">Všechny žebříčky →</a></p></section>
+  <section class="card" id="gcard"><h2>Minihry</h2><div id="game" class="small"></div></section>
+  <section class="card"><h2>PvP žebříček</h2><div class="tw"><table><thead><tr><th>#</th><th>Hráč</th><th class="n">Výhry</th><th class="n">Zásahy</th></tr></thead><tbody id="lb"></tbody></table></div><p style="margin-bottom:0"><a href="/stats">Celý žebříček →</a></p></section>
  </div>
- <section class="card full"><h2 data-i="story">Příběh a úkoly</h2><div id="qs" class="grid g2" style="gap:0 28px"></div></section>
+ <section class="card full"><h2>Jak se hraje</h2><div class="grid g3" style="gap:12px 28px"><div><b>Svět</b><div class="small mut">Těž, stavěj, vyráběj a přežij noc. Na spawnu je startovní truhla. Najdi vesnici s vesničany.</div></div><div><b>Minihry (PvP)</b><div class="small mut">V chatu (T) napiš <code>/hry</code> nebo <code>/lobby</code>. Učitel spustí kolo, všichni dostanou stejnou výbavu.</div></div><div><b>Týmy a duch</b><div class="small mut"><code>/tym modrý</code> vybere tým, <code>/t text</code> je týmový chat. Kdo vypadne, sleduje ostatní jako duch: <code>/spec</code>.</div></div></div></section>
 </div></main>
 <script src="/kc.js"></script><script src="/lang.js"></script><script src="/map.js"></script><script>
 topbar('/');applyI18n();
@@ -54,10 +55,16 @@ async function tick(){try{S=await jget('/api/status');$('#nm').textContent=S.nam
  $('#st').textContent=S.running?'● '+t('online'):'○ '+t('offline');$('#st').className='chip '+(S.running?'ok':'bad');$('#cnt').textContent=`${S.online||0} / ${S.max}`;
  $('#go').disabled=!S.running;
  $('#ann').textContent=S.announcement||'Žádné oznámení.';$('#pl').innerHTML=(S.players||[]).map(p=>`<span class="chip">${esc(p.name)}</span>`).join('')||'<span class="mut small">Nikdo právě nehraje.</span>';
- $('#qs').innerHTML=(S.quests||[]).map((q,i)=>`<div class="quest"><b class="n">${i+1}</b><div><b>${esc(q.title)}</b><div class="small mut">${esc(q.text)}</div></div></div>`).join('');
- if(S.code_required){const c=$('#code');c.hidden=false;c.textContent=t('codeneeded')}
+  if(S.code_required){const c=$('#code');c.hidden=false;c.textContent=t('codeneeded')}
  const st=await jget('/api/stats');lm.setPlayers(st.players,st.spawn);
- $('#lb').innerHTML=(st.board||[]).sort((a,b)=>b.dug-a.dug).slice(0,8).map((b,i)=>`<tr><td>${i+1}</td><td>${esc(b.name)}</td><td class="n">${b.dug}</td><td class="n">${b.placed}</td><td class="n">${b.quests}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Zatím žádná data.</td></tr>';
+ const g=st.game||{},STN={idle:'čeká se na hru',countdown:'odpočet',running:'hra běží',roundend:'konec kola',finished:'konec hry'};
+ let gh=`<div class="row"><span class="chip ${g.state==='running'?'warn':''}">${STN[g.state]||'—'}</span>${g.arena_name?`<span class="chip">${esc(g.arena_name)}</span>`:''}${g.mode==='teams'?'<span class="chip">týmy</span>':''}</div>`;
+ if(g.state==='running'||g.state==='countdown'||g.state==='roundend'){gh+=`<p>Kolo ${g.round}/${g.rounds} · živí <b>${(g.alive||[]).length}</b>${g.border_r?` · hranice ${g.border_r} m`:''}</p>`;
+  if((g.teams||[]).length)gh+=g.teams.map(t=>`<div class="row" style="margin:2px 0"><span class="chip" style="background:${t.color}22;border:1px solid ${t.color}">${esc(t.name)}</span> živí ${t.alive}/${t.members.length} · body ${t.score}</div>`).join('');
+  else gh+='<p class="mut">Živí: '+((g.alive||[]).map(esc).join(', ')||'—')+'</p>'}
+ else{gh+=`<p class="mut">V lobby čeká: ${(g.queue||[]).length}${g.winner?` · poslední vítěz: <b>${esc(g.winner)}</b>`:''}</p>`}
+ $('#game').innerHTML=gh;
+ $('#lb').innerHTML=(st.pvp_board||[]).slice(0,8).map((b,i)=>`<tr><td>${i+1}</td><td>${esc(b.name)}</td><td class="n">${b.wins}</td><td class="n">${b.kills}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Zatím se nehrálo.</td></tr>';
  $('#mini-qr').src='/api/qr?text='+encodeURIComponent(location.origin+'/');}catch(e){}}
 tick();setInterval(tick,5000);lm.loadTiles();setInterval(()=>lm.loadTiles(),20000);
 document.addEventListener('kc-lang',tick);

@@ -10,7 +10,7 @@ OUT="$HERE/../sim_results"; mkdir -p "$OUT"
 GAME="$(cd "$ROOT/dist/KomenskyCraft/runtime/luanti/games/voxelibre" && pwd -W)"
 W="$HERE/../sim_work"; rm -rf "$W"; mkdir -p "$W"; WW="$(cd "$W" && pwd -W)"
 mkdir -p $W/world/worldmods $W/world/kc
-cp -r "$ROOT/luanti/worlds/kc/worldmods/kc_core" $W/world/worldmods/
+for m in "$ROOT"/luanti/worlds/kc/worldmods/kc_*; do cp -r "$m" $W/world/worldmods/; done
 cp -r "$HERE/kc_testbots" $W/world/worldmods/
 printf 'gameid = voxelibre\nbackend = sqlite3\nplayer_backend = sqlite3\nauth_backend = sqlite3\nmod_storage_backend = sqlite3\nworld_name = sim\n' > $W/world/world.mt
 echo '{"registration_open":true,"registration_code":""}' > $W/world/kc/config.json

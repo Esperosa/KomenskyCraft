@@ -17,7 +17,7 @@ Tento dokument je záměrně upřímný: co je ověřeno, co ne.
 ## Odlišnosti od zadání
 
 - Hra není vlastní: jde o **VoxeLibre v Luanti** (rozhodnutí uživatele) – grafika, fyzika a mechaniky jsou jeho. Grafické efekty (AO, měkké stíny, déšť/sníh, částice) odpovídají možnostem Luanti; některé jsou pro výkon vypnuté v profilu *low*.
-- Chybí **týmy, ochrana pozemků, soukromé zprávy, obchody a NPC obchodníci jako vlastní systém**: pozemky a týmy nejsou implementovány (v Luanti by šlo modem), obchod zajišťují vesničané (smaragdy). Měna „mince“ je jednoduchá (za úkoly).
+- **Minihry a týmy** jsou implementovány (kc_games), ale chybí **ochrana pozemků, soukromé zprávy a vlastní obchody**; obchod zajišťují vesničané (smaragdy). Mapy miniher jsou generované kódem (3 hotové), vlastní mapy se nahrávat nedají. Měna „mince“ je jednoduchá (za úkoly).
 - **Chrání-li se svět před poškozením**: server ukládá každých 30 s; při násilném ukončení může být ztraceno posledních ≤30 s.
 - **Mapa** ukazuje jen oblasti, kolem kterých hráči byli (mod kreslí dlaždice kolem hráčů); volba „celý svět“ není. Souřadnice a výška jsou 2D, ne izometrie. Barvy bloků jsou odhadnuté podle názvu bloku.
 - **Statistika „objevené oblasti“, „obchodní transakce“, „aktivita týmů“** se nezaznamenává.

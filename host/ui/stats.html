@@ -1,11 +1,12 @@
 <!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Statistiky – KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
 <style>.lb td:first-child{width:2.2em;color:var(--mut)}.lb tr:first-child td{font-weight:700}main{padding-block:20px 40px}</style></head>
 <body><header id="top"></header>
-<main class="container"><h1 data-i="stats">Statistiky</h1>
-<div class="grid g3" id="lb"></div><section class="card" style="margin-top:var(--gap)"><h2>Server</h2><canvas id="c1" aria-label="Graf zátěže serveru"></canvas></section></main>
+<main class="container"><h1>PvP žebříček a týmy</h1>
+<div class="grid g3" id="lb"></div><section class="card" style="margin-top:var(--gap)" id="g"></section></main>
 <script src="/kc.js"></script><script src="/lang.js"></script><script>topbar('/stats');applyI18n();
-function topN(a,k){return [...a].sort((x,y)=>y[k]-x[k]).slice(0,10)}
-function tbl(ti,rows,k,f=x=>x){return `<div class="card"><h2>${ti}</h2><table class="lb">${rows.map((r,i)=>`<tr><td>${i+1}.</td><td>${esc(r.name)}</td><td class="n">${f(r[k])}</td></tr>`).join('')||'<tr><td class="mut">Zatím žádná data.</td></tr>'}</table></div>`}
-async function tick(){const s=await jget('/api/stats'),b=s.board||[];$('#lb').innerHTML=tbl(t('best_miners'),topN(b,'dug'),'dug')+tbl(t('best_builders'),topN(b,'placed'),'placed')+tbl(t('crafted'),topN(b,'crafted'),'crafted')+tbl(t('richest'),topN(b,'coins'),'coins')+tbl(t('quests'),topN(b,'quests'),'quests')+tbl(t('playtime'),topN(b,'playtime'),'playtime',x=>Math.floor(x/60)+' min')+tbl(t('distance'),topN(b,'distance'),'distance',x=>x+' m')+tbl(t('deaths'),topN(b,'deaths'),'deaths');
- const m=(await jget('/api/metrics')).samples;chart($('#c1'),[{name:'CPU %',color:'#5fc463',data:m.map(x=>x.cpu)},{name:t('players')+' ×10',color:'#7cbcf5',data:m.map(x=>x.players*10)}],{max:100,h:170,legend:true})}
-tick();setInterval(tick,6000);addEventListener('resize',tick);</script></body></html>
+function topN(a,k){return [...(a||[])].sort((x,y)=>y[k]-x[k]).slice(0,10)}
+function tbl(ti,rows,k){return `<div class="card"><h2>${ti}</h2><table class="lb">${rows.map((r,i)=>`<tr><td>${i+1}.</td><td>${esc(r.name)}</td><td class="n">${r[k]}</td></tr>`).join('')||'<tr><td class="mut">Zatím se nehrálo.</td></tr>'}</table></div>`}
+async function tick(){const s=await jget('/api/stats'),b=s.pvp_board||[],g=s.game||{};
+ $('#lb').innerHTML=tbl('Výhry',topN(b,'wins'),'wins')+tbl('Zásahy',topN(b,'kills'),'kills')+tbl('Odehrané hry',topN(b,'games'),'games');
+ $('#g').innerHTML=`<h2>Aktuální hra</h2><p class="mut">${g.state==='idle'?'Žádná hra neběží.':esc(g.arena_name||'')+' · kolo '+g.round+'/'+g.rounds}</p>`+((g.teams||[]).map(t=>`<div class="row"><span class="chip" style="border:1px solid ${t.color}">${esc(t.name)}</span> živí ${t.alive}/${t.members.length} · body ${t.score}</div>`).join(''))}
+tick();setInterval(tick,3000);</script></body></html>

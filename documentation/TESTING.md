@@ -1,6 +1,6 @@
 # Testování – co bylo skutečně provedeno
 
-Vývojový počítač: Windows 11 Pro, Intel i7-13700K, 64 GB RAM, reálná GPU. **Žádný test neběžel na HP micro ani na čistém Windows (VM)**; čísla jsou proto horní odhad možností silného stroje. Simulace běží v Dockeru (Linux), aby nezasahovaly do plochy a myši uživatele; vykreslování hry (WebGL) v Dockeru nejde, proto herní snímky pořizuje neviditelný (headless) prohlížeč na hostiteli.
+Vývojový počítač: Windows 11 Pro, Intel i7-13700K, 64 GB RAM, reálná GPU. Cílový hostitel (HP Pro Mini 400 G9: Intel Core i3-14100T 4 jádra/8 vláken, 16 GB RAM, UHD 730, Windows 11) nebyl k dispozici – podle fotografie parametrů je jednovláknově slabší, ale ne řádově. **Žádný test neběžel na HP micro ani na čistém Windows (VM)**; čísla jsou proto horní odhad možností silného stroje. Simulace běží v Dockeru (Linux), aby nezasahovaly do plochy a myši uživatele; vykreslování hry (WebGL) v Dockeru nejde, proto herní snímky pořizuje neviditelný (headless) prohlížeč na hostiteli.
 
 ## 1. Funkční ověření (prošlo)
 
@@ -39,6 +39,23 @@ Server: Luanti 5.18.1 (Linux, sestaveno z oficiálních zdrojů) + VoxeLibre + `
 **Oprava dřívějšího závěru:** dřívější měření „lag ø 3,8 s“ při 15 hráčích na Windows bylo zkresleno tím, že 15 prohlížečů Edge běželo na stejném počítači jako server (a boti se rodili uvnitř terénu). Při oddělení klientů od serveru v Dockeru je krok serveru při 15 hráčích p95 ≈ 112–119 ms.
 
 **Omezení simulace:** boti nekopou, nestaví ani nebojují (méně aktivity entit a změn světa než skuteční žáci); klienti jsou nativní, ne prohlížeče (WASM klient je pomalejší, ale zátěž serveru je stejná síťová); jedna simulace na konfiguraci, bez opakování; 300 s, ne hodiny.
+
+
+## 3b. Minihry (kc_games) – test v Dockeru (naměřeno)
+
+Scénář `tests/docker/kc_testbots/gametest.lua` (spouští `tests/docker/game_sim.sh`): 6 nativních klientů v Dockeru (Luanti 5.18.1 + VoxeLibre), server omezen na 2 jádra. Tři hry za sebou, simulované souboje přes `ObjectRef:punch` (stejná cesta jako skutečný zásah včetně brnění VoxeLibre), jeden hráč za hranicí v každé hře (poškození hranicí), kontrola po konci hry.
+
+| Hra | Režim / mapa / výbava | Kol | Trvání | Vypadlí → duch | Inventář vrácen | Zpět v lobby | Práva vrácena |
+|---|---|---|---|---|---|---|---|
+| 1 | ffa / arena / knight | 2 | 92 s | 4 | ano | ano | ano |
+| 2 | teams / fort / archer | 2 | 88 s | 4 | ano | ano | ano |
+| 3 | ffa / sky / diamond | 1 | 51 s | 4 | ano | ano | ano |
+
+Bez chyby Lua v logu serveru, hra vždy skončila vítězem a hráči dostali zpět původní věci. **Nalezená a opravená chyba:** `on_player_hpchange` modifikátor nevracel číslo → pád serveru při prvním zásahu (zachyceno v testu před vydáním). Zásah "mimo hranici" a "propast" vyřadí hráče bez obrazovky smrti.
+
+Na skutečném sestavení pro Windows (EXE, headless) jsem pustil týmovou hru Kolosseum se 6 nativními klienty z Dockeru: odpočet, rozdělení do 2 týmů, radar na tabuli, přehled v administraci (`screenshots/ux/displaygame-board-light.png`, `admin-games-laptop.png`). Mapy lobby, Kolosseum, ostrovů a pevnosti jsou ve `screenshots/games/` (lobby, Kolosseum, ostrovy; pevnost jsem prohlédl jen letmo).
+
+**Neověřeno u miniher:** skutečný boj lidí v prohlížeči (zásahy myší, luk, projektily, léčivé lektvary z truhel), hra více než 6 hráčů, tabule při 30 hráčích, kompletní chování `/spec` s přichycením kamery (ověřena logika ducha a příkazy; kvalitu pohledu jsem v prohlížeči nezkoušel), týmový chat, formulář `/hry` v prohlížeči, truhly s kořistí a brnění z výbav (chybějící předměty se jen zalogují).
 
 ## 4. Bezpečnostní kontrola zvenčí (provedeno, `tests/security_test.sh`)
 

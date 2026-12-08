@@ -39,7 +39,8 @@ core.register_globalstep(function(dt)
   tick = tick + dt
   for name, b in pairs(bots) do
     local p = core.get_player_by_name(name)
-    if p then
+    local zone = p and kc_games and kc_games.in_zone and kc_games.in_zone(p:get_pos())
+    if p and not zone then
       if rng:next(1, 100) <= 3 then b.ang = b.ang + (rng:next(-100, 100) / 100) end
       b.tx = b.tx + math.cos(b.ang) * SPEED * dt
       b.tz = b.tz + math.sin(b.ang) * SPEED * dt
@@ -62,3 +63,5 @@ core.register_globalstep(function(dt)
   end
 end)
 core.log("action", "[kc_testbots] aktivní")
+local gf = io.open(wp .. "/kc/gametest", "r")
+if gf then gf:close(); dofile(core.get_modpath("kc_testbots") .. "/gametest.lua") end

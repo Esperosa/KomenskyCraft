@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const base = process.argv[2], out = process.argv[3], only = process.argv[4]?.split(',');
 const VPS = { phone: [390, 844], tablet: [820, 1180], laptop: [1366, 768], board: [1920, 1080] };
-const PAGES = { portal: '/', map: '/map', stats: '/stats', help: '/help', display: '/display?mode=combined', start: '/' };
+const PAGES = { portal: '/', map: '/map', stats: '/stats', help: '/help', display: '/display?mode=combined', displaygame: '/display?mode=game', ranking: '/display?mode=ranking', start: '/' };
 const b = await chromium.launch(process.env.EDGE ? { executablePath: process.env.EDGE } : {});
 let problems = [];
 for (const [pn, path] of Object.entries(PAGES)) {

@@ -23,6 +23,27 @@
 
 Hraje se VoxeLibre (Minecraft-like): těžba, stavění, crafting, truhly, pece, zvířata, vesnice s vesničany a železnými golemy, jeskyně a dungeony, Nether a End přes portály, lodě, obchod se smaragdy. Na spawnu je **startovní truhla** s vybavením. Příkazy: `/ukoly` (úkoly a příběh), `/staty` (osobní statistiky), `/kod KÓD` (registrační kód). Sedm úkolů (Dřevorubec → Mistr kraje) dává odměny a mince.
 
+
+## 3b. Minihry (PvP), týmy, výbavy, lobby a duch
+
+Server obsahuje lobby (platforma vysoko nad světem) a tři hotové mapy, které se postaví samy při prvním startu (a lze je znovu postavit v *Minihry → Znovu postavit*):
+
+| Mapa | Popis |
+|---|---|
+| **Kolosseum** | kruhová aréna, pilíře, truhly s kořistí, **zmenšující se hranice** |
+| **Nebeské ostrovy** | střední ostrov + 8 ostrovů nad propastí, kdo spadne, je venku |
+| **Pevnost týmů** | dvě pevnosti (červená, modrá) a plocha mezi nimi |
+
+**Průběh:** žáci napíšou do chatu (`T`) `/hry` nebo `/lobby` a čekají v lobby. V administraci *Minihry (PvP)* nastavíš režim (**všichni proti všem** / **týmy**, 2–4 týmy), mapu, **výbavu** (Rytíř, Lukostřelec, Tank, Stavitel, Diamantový, Holé ruce nebo vlastní), počet kol, odpočet, hranici a klikneš **Spustit hru**. Hráči se rozdělí do týmů (respektuje se ruční přiřazení), dostanou stejnou výbavu, odpočítá se a začne kolo. Kdo vypadne, nevidí obrazovku smrti, ale stane se **duchem** (neviditelný, létá) a může sledovat ostatní: `/spec` (další hráč), `/spec jméno`, `/spec off`. Po posledním kole se všem vrátí jejich původní inventář a vrátí se do lobby; výsledky jdou do **PvP žebříčku**.
+
+**Učitel jako duch:** v administraci zadej jméno svého herního účtu a vyber hráče → *Sledovat*. Ve hře také `/duch` (neviditelný), `/spec jméno`.
+
+**Týmy mimo hru:** `/tym červený|modrý|zelený|žlutý|none`, týmový chat `/t zpráva`; jména mají barvu týmu. Učitel týmy přiřazuje nebo rozdělí náhodně v administraci.
+
+**PvP ve světě:** standardně vypnuto; zapneš v *Minihry → PvP i ve světě* nebo v *Herní pravidla*. V lobby se nikomu nic nestane.
+
+**Co vidí žáci veřejně:** pouze kdo je online, stav hry, kdo žije, týmy a PvP žebříček. Osobní statistiky (těžba, stavění, čas hraní, mince) vidí jen učitel v administraci. Tabule (`/display`) ukazuje **radar arény** s hranicí, týmy, časovač a žebříček; při běžící hře zůstane na herním přehledu.
+
 ## 4. Tabule (interaktivní tabule / projektor)
 
 Otevři **Tabule** (`/display`) a stiskni `F` pro celou obrazovku. Režimy: velká mapa, statistiky, monitoring, společné úkoly, kombinovaný dashboard a automatická rotace (čas nastavíš v *Nastavení*). Klávesy `1`–`5` volí režim, `R` zapne rotaci. Stránka je jen pro čtení.

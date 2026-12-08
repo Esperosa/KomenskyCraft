@@ -145,12 +145,15 @@ local function update_map()
   for _, p in ipairs(core.get_connected_players()) do
     local pos = p:get_pos()
     local bx, bz = math.floor(pos.x / 16), math.floor(pos.z / 16)
+    local skip = kc_games and kc_games.in_zone and kc_games.in_zone(pos)
     for dx = -2, 2 do for dz = -2, 2 do
+     if not skip then
       local key = (bx + dx) .. "," .. (bz + dz)
       if not tiles[key] or (dx == 0 and dz == 0) then
         local png = render_column_tile(bx + dx, bz + dz, math.floor(pos.y))
         if png and tiles[key] ~= png then tiles[key] = png; dirty = true end
       end
+     end
     end end
   end
 end
@@ -180,6 +183,7 @@ local function write_stats()
   end
   local spawn = {x = 0, y = 0, z = 0}
   if mcl_spawn and mcl_spawn.get_world_spawn_pos then spawn = mcl_spawn.get_world_spawn_pos() end
+  if kc_survival_spawn then spawn = kc_survival_spawn() or spawn end
   local doc = {
     time = now, uptime = now - started, tod = math.floor(core.get_timeofday() * 24000),
     max_lag = math.max(0, (core.get_server_max_lag and core.get_server_max_lag() or 0) - (tonumber(core.settings:get('dedicated_server_step')) or 0.09)),
@@ -285,6 +289,7 @@ local function ensure_spawn(cb)
   end)
 end
 core.after(3, function() ensure_spawn() end)
+function kc_survival_spawn() return core.string_to_pos(S:get_string("kc_spawn")) end
 -- nový hráč nebo hráč uvnitř bloku -> na spawn
 core.register_on_newplayer(function(player)
   core.after(0.5, function()
@@ -420,6 +425,8 @@ core.register_globalstep(function(dt)
     if a and HANDLERS[a.cmd] then
       local ok, err = pcall(HANDLERS[a.cmd], a)
       core.log("action", "[kc_core] příkaz " .. a.cmd .. (ok and " OK" or (" CHYBA " .. tostring(err))))
+    elseif a and a.cmd and kc_games and kc_games.command and kc_games.command(a) then
+      core.log("action", "[kc_core] příkaz her " .. a.cmd)
     end
   end
 end)
