@@ -1,0 +1,24 @@
+# sestavení a běhové soubory
+dist/
+release/
+host/target/
+luanti/*
+!luanti/worlds/
+luanti/worlds/*
+!luanti/worlds/kc/
+luanti/worlds/kc/*
+!luanti/worlds/kc/worldmods/
+!luanti/www/
+!luanti/lwproxy/
+luanti/lwproxy/target/
+luanti/lwproxy/*.log
+tools/
+data/
+*.log
+*.out
+node_modules/
+tests/load_*.json
+tests/load_*.log
+luanti/lwproxy/.git.bak/
+source/
+tests/sim_work/

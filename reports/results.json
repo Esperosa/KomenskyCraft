@@ -1,0 +1,104 @@
+{
+  "environment": {
+    "cpu": "Intel i7-13700K (24 vláken)",
+    "ram_gb": 64,
+    "os": "Windows 11 Pro",
+    "browser": "Edge (headless, reálná GPU)",
+    "app": "KomenskyCraft 0.1.0",
+    "luanti": "5.18.1",
+    "game": "VoxeLibre 0.93.0-SNAPSHOT"
+  },
+  "measured_fps": {
+    "high": 56,
+    "low": 57,
+    "note": "strop okna 60 FPS, vývojový počítač, NE referenční HP micro"
+  },
+  "load_tests": {
+    "t3": {
+      "requested_clients": 3,
+      "max_online_reached": 3,
+      "samples_at_requested_load": 13,
+      "host_cpu_percent": {
+        "avg": 29.21,
+        "max": 51.55
+      },
+      "server_process_ram_mb": {
+        "avg": 393.61,
+        "max": 396.84
+      },
+      "server_max_lag_ms": {
+        "avg": 84.99,
+        "max": 155.82
+      },
+      "note": "boti a server na jednom počítači (i7-13700K, 64 GB)"
+    },
+    "s10": {
+      "requested_clients": 10,
+      "max_online_reached": 10,
+      "samples_at_requested_load": 33,
+      "host_cpu_percent": {
+        "avg": 44.01,
+        "max": 52.25
+      },
+      "server_process_ram_mb": {
+        "avg": 486.63,
+        "max": 492.94
+      },
+      "server_max_lag_ms": {
+        "avg": 66.59,
+        "max": 231.95
+      },
+      "note": "boti a server na jednom počítači (i7-13700K, 64 GB)"
+    },
+    "c15": {
+      "requested_clients": 15,
+      "max_online_reached": 15,
+      "samples_at_requested_load": 35,
+      "host_cpu_percent": {
+        "avg": 50.46,
+        "max": 53.78
+      },
+      "server_process_ram_mb": {
+        "avg": 516.13,
+        "max": 520.75
+      },
+      "server_max_lag_ms": {
+        "avg": 3767.75,
+        "max": 9722.04
+      },
+      "note": "boti a server na jednom počítači (i7-13700K, 64 GB)"
+    },
+    "d25": {
+      "requested_clients": 25,
+      "max_online_reached": 13,
+      "samples_at_requested_load": 0,
+      "host_cpu_percent": null,
+      "server_process_ram_mb": null,
+      "server_max_lag_ms": null,
+      "note": "boti a server na jednom počítači (i7-13700K, 64 GB)"
+    },
+    "e30": {
+      "requested_clients": 30,
+      "max_online_reached": 15,
+      "samples_at_requested_load": 0,
+      "host_cpu_percent": null,
+      "server_process_ram_mb": null,
+      "server_max_lag_ms": null,
+      "note": "boti a server na jednom počítači (i7-13700K, 64 GB)"
+    },
+    "c15p": {
+      "requested_clients": 15,
+      "max_online_reached": 13,
+      "samples_at_requested_load": 0,
+      "host_cpu_percent": null,
+      "server_process_ram_mb": null,
+      "server_max_lag_ms": null,
+      "note": "boti a server na jednom počítači (i7-13700K, 64 GB)"
+    }
+  },
+  "forced_kill_test": {
+    "result": "server po násilném ukončení znovu spuštěn do 25 s",
+    "accounts_kept": 242,
+    "map_blocks": 57393
+  }
+}

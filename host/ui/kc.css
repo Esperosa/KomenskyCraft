@@ -1,0 +1,105 @@
+/* KomenskyCraft – společný designový systém (responzivní, světlý/tmavý) */
+:root{
+  --bg:#f3f5f2;--panel:#fff;--panel2:#f8faf7;--ink:#16202a;--mut:#5a6876;--line:#dbe2d8;
+  --acc:#2e7d32;--acc-ink:#fff;--acc2:#1e63a8;--warn:#a85f00;--bad:#b3261e;--ok:#17692b;--chip:#e6f0e4;--chip-bad:#fbe3e1;--chip-warn:#fff0d6;
+  --shadow:0 1px 2px rgba(20,35,25,.06),0 4px 14px rgba(20,35,25,.06);
+  --rad:12px;--rad-s:8px;--gap:16px;--pad:clamp(12px,2.4vw,20px);--tap:44px;
+  --fs:clamp(15px,.9rem + .15vw,16.5px);
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#0f1418;--panel:#182027;--panel2:#1d262e;--ink:#e9eff3;--mut:#9aabb8;--line:#2a3640;
+  --acc:#5fc463;--acc-ink:#0d1a0e;--acc2:#7cbcf5;--warn:#ecaa45;--bad:#ff8a80;--ok:#6fd37a;--chip:#223326;--chip-bad:#3b1f1d;--chip-warn:#3b2c12;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0f1418;--panel:#182027;--panel2:#1d262e;--ink:#e9eff3;--mut:#9aabb8;--line:#2a3640;
+  --acc:#5fc463;--acc-ink:#0d1a0e;--acc2:#7cbcf5;--warn:#ecaa45;--bad:#ff8a80;--ok:#6fd37a;--chip:#223326;--chip-bad:#3b1f1d;--chip-warn:#3b2c12;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);color-scheme:dark}}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs)/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+img,svg,canvas{max-width:100%}
+a{color:var(--acc2)}
+h1,h2,h3{margin:0 0 .5rem;line-height:1.2;letter-spacing:-.01em;font-weight:700}
+h1{font-size:clamp(1.55rem,1.1rem + 2vw,2.4rem)}h2{font-size:clamp(1.1rem,1rem + .5vw,1.3rem)}h3{font-size:.95rem;color:var(--mut);font-weight:600}
+p{margin:.4rem 0 .8rem}
+code{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.9em;word-break:break-all}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--panel);padding:8px 12px;z-index:99;border-radius:8px}
+
+/* rozvržení */
+.container{width:100%;max-width:1160px;margin:0 auto;padding-inline:var(--pad)}
+.grid{display:grid;gap:var(--gap)}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp{flex:1}
+.stack>*+*{margin-top:var(--gap)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--rad);padding:var(--pad);box-shadow:var(--shadow);min-width:0}
+.card.flat{box-shadow:none}
+.kpi{font-size:clamp(1.5rem,1.2rem + 1.4vw,2rem);font-weight:700;line-height:1.1}
+.mut{color:var(--mut)}.small{font-size:.86rem}.center{text-align:center}
+
+/* horní lišta */
+.top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .container{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding-block:8px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.05rem;color:var(--ink);text-decoration:none;min-height:var(--tap)}
+.logo{width:30px;height:30px;border-radius:7px;flex:none;background:
+ linear-gradient(#5fae4c 0 32%,#8a5a35 32% 100%);box-shadow:inset 0 0 0 2px rgba(0,0,0,.18)}
+.nav{display:flex;gap:2px;flex-wrap:wrap}
+.nav a{color:var(--ink);text-decoration:none;padding:0 12px;min-height:var(--tap);display:inline-flex;align-items:center;border-radius:var(--rad-s)}
+.nav a:hover{background:var(--chip)}.nav a[aria-current=page]{background:var(--chip);font-weight:700}
+.tools{display:flex;gap:8px;align-items:center}
+@media (max-width:720px){
+  .top .container{padding-block:6px}
+  .nav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(var(--pad) * -1);padding-inline:var(--pad)}
+  .nav a{white-space:nowrap;flex:none}
+  .tools{margin-left:auto}
+}
+
+/* ovládací prvky */
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:var(--rad-s);
+  min-height:var(--tap);padding:0 18px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  transition:background .12s,transform .06s,border-color .12s}
+button:hover,.btn:hover{border-color:var(--acc);background:var(--panel2)}
+button:active,.btn:active{transform:translateY(1px)}
+button.p,.btn.p{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button.p:hover,.btn.p:hover{filter:brightness(1.08)}
+.btn.lg{min-height:52px;padding:0 26px;font-size:1.05rem}
+button.d{border-color:var(--bad);color:var(--bad)}button:disabled,.btn[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:var(--rad-s);min-height:var(--tap);padding:8px 12px;width:100%}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
+input[type=range]{padding:0}
+select.compact{width:auto;min-height:40px;padding:4px 10px}
+
+label{display:block;margin:12px 0 4px;font-weight:600}
+label.chk{display:flex;gap:10px;align-items:center;font-weight:400;min-height:var(--tap)}label.chk input{flex:none}
+.hint{font-size:.84rem;color:var(--mut);margin:.3rem 0}.err{color:var(--bad);font-size:.88rem;min-height:1.2em}
+
+/* tabulky: posuvné, aby nikdy nerozbily stránku */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-inline:calc(var(--pad) * -1);padding-inline:var(--pad)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--mut);font-weight:600;font-size:.82rem;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+
+/* štítky, ukazatele */
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:99px;background:var(--chip);font-size:.86rem;font-weight:600;min-height:26px}
+.chip.bad{background:var(--chip-bad);color:var(--bad)}.chip.ok{color:var(--ok)}.chip.warn{background:var(--chip-warn);color:var(--warn)}
+.tip{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--line);color:var(--mut);font-size:12px;cursor:help;margin-left:6px}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc);transition:width .4s}
+canvas{display:block;width:100%}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:var(--rad-s);max-width:min(92vw,440px);z-index:90;box-shadow:var(--shadow)}
+.empty{padding:22px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--rad)}
+
+/* kroky (průvodce připojením) */
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:var(--gap);counter-reset:s}
+.steps>li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:4px 14px;align-items:start}
+.steps>li::before{content:counter(s);grid-row:1/span 3;width:40px;height:40px;border-radius:50%;background:var(--acc);color:var(--acc-ink);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem}
+.steps h3{color:var(--ink);font-size:1.05rem;margin:0}
+details{border:1px solid var(--line);border-radius:var(--rad-s);padding:0 14px;background:var(--panel2);margin:8px 0}
+summary{cursor:pointer;min-height:var(--tap);display:flex;align-items:center;font-weight:600}
+details[open]{padding-bottom:12px}
+@media (max-width:420px){.steps>li{grid-template-columns:34px 1fr}.steps>li::before{width:32px;height:32px;font-size:.95rem}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

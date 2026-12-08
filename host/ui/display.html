@@ -1,0 +1,33 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tabule – KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
+<style>html{font-size:clamp(14px,1.05vw,30px)}body{overflow:hidden;height:100vh;display:flex;flex-direction:column;cursor:none}body:hover{cursor:default}
+#bar{display:flex;gap:1.2rem;align-items:center;padding:.6rem 1.2rem;background:var(--panel);border-bottom:1px solid var(--line)}#bar b{font-size:1.5rem}.big{font-size:1.9rem;font-weight:700}
+#v{flex:1;min-height:0;display:grid;gap:1rem;padding:1rem}.mode-map{grid-template-columns:1fr}.mode-stats{grid-template-columns:repeat(3,1fr)}.mode-monitor{grid-template-columns:1fr 1fr}.mode-quests{grid-template-columns:1fr 1fr}.mode-combined{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}
+.card{overflow:hidden;min-height:0;display:flex;flex-direction:column}.card canvas.m{flex:1;min-height:0;height:100%}.row2{grid-row:span 2}
+td,th{font-size:1.15rem}#qr{width:9rem;height:9rem;background:#fff;border-radius:8px;padding:4px}.dots{display:flex;gap:.4rem}.dots i{width:.7rem;height:.7rem;border-radius:50%;background:var(--line)}.dots i.on{background:var(--acc)}
+.ev{font-size:1.2rem;padding:.35rem 0;border-bottom:1px solid var(--line)}@media (max-width:1100px),(max-aspect-ratio:1/1){body{overflow:auto;height:auto;min-height:100vh}#v{display:flex!important;flex-direction:column}.card canvas.m{min-height:55vh}.row2{grid-row:auto}#bar{flex-wrap:wrap;gap:.6rem}}
+</style></head>
+<body><div id="bar"><b id="nm">KomenskyCraft</b><span class="big" id="on"></span><span id="clk" class="mut"></span><span class="sp"></span><span class="mut" id="addr"></span><img id="qr" alt="QR"><div class="dots" id="dots"></div></div>
+<div id="v"></div>
+<script src="/kc.js"></script><script src="/lang.js"></script><script src="/map.js"></script><script>
+applyI18n();const P=new URLSearchParams(location.search);let MODES=['map','stats','monitor','quests','combined'];let mode=P.get('mode')||'rotate';let idx=0,S={},ST={},MET={},maps=[];
+const view=$('#v');
+function topN(a,k,n=6){return [...(a||[])].sort((x,y)=>y[k]-x[k]).slice(0,n)}
+function tbl(title,rows,k,fmt=x=>x){return `<div class="card"><h2>${title}</h2><table>${rows.map((r,i)=>`<tr><td>${i+1}.</td><td><b>${esc(r.name)}</b></td><td style="text-align:right">${fmt(r[k])}</td></tr>`).join('')||'<tr><td class="mut">—</td></tr>'}</table></div>`}
+function mapCard(){return `<div class="card"><canvas class="m"></canvas></div>`}
+const R={
+ map:()=>{view.className='mode-map';view.innerHTML=mapCard();attachMap(true)},
+ stats:()=>{view.className='mode-stats';view.innerHTML=tbl(t('best_miners'),topN(ST.board,'dug'),'dug')+tbl(t('best_builders'),topN(ST.board,'placed'),'placed')+tbl(t('richest'),topN(ST.board,'coins'),'coins')+tbl(t('most_active'),topN(ST.board,'playtime'),'playtime',x=>Math.floor(x/60)+' min')+tbl(t('quests'),topN(ST.board,'quests'),'quests')+tbl(t('distance'),topN(ST.board,'distance'),'distance',x=>x+' m');maps=[]},
+ monitor:()=>{view.className='mode-monitor';const m=(MET.samples||[]).slice(-60),l=m[m.length-1]||{};view.innerHTML=`<div class="card"><h2>CPU %</h2><div class="big">${(l.cpu||0).toFixed(0)} %</div><canvas id="c1"></canvas></div><div class="card"><h2>${t('players')}</h2><div class="big">${l.players||0}</div><canvas id="c2"></canvas></div><div class="card"><h2>RAM</h2><div class="big">${fmtBytes(l.mem_used)} / ${fmtBytes(l.mem_total)}</div><canvas id="c3"></canvas></div><div class="card"><h2>Lag serveru (ms)</h2><div class="big">${(l.lag_ms||0).toFixed(0)}</div><canvas id="c4"></canvas></div>`;
+  chart($('#c1'),[{name:'CPU',color:'#6fcf73',data:m.map(x=>x.cpu)}],{max:100,h:200});chart($('#c2'),[{name:'Hráči',color:'#7bb8f0',data:m.map(x=>x.players)}],{h:200});chart($('#c3'),[{name:'RAM',color:'#e3a33a',data:m.map(x=>x.mem_used/1e9)}],{h:200});chart($('#c4'),[{name:'ms',color:'#ff7b72',data:m.map(x=>x.lag_ms)}],{h:200});maps=[]},
+ quests:()=>{view.className='mode-quests';view.innerHTML=`<div class="card"><h2>${t('story')}</h2>${(S.quests||[]).map((q,i)=>`<div class="ev"><b>${i+1}. ${esc(q.title)}</b><br><span class="mut">${esc(q.text)}</span></div>`).join('')}</div>
+  <div class="card"><h2>${t('latest')}</h2>${(ST.players||[]).map(p=>`<div class="ev"><b>${esc(p.name)}</b> <span class="mut">${t('quests')}: ${p.quests}/${(S.quests||[]).length} · ${p.dug} ⛏ · ${p.placed} 🧱</span></div>`).join('')||'<span class="mut">—</span>'}${S.announcement?`<h2 style="margin-top:1rem">${t('news')}</h2><div class="ev">${esc(S.announcement)}</div>`:''}</div>`;maps=[]},
+ combined:()=>{view.className='mode-combined';view.innerHTML=`<div class="card row2">${'<canvas class="m"></canvas>'}</div>${tbl(t('best_miners'),topN(ST.board,'dug',5),'dug')}${tbl(t('latest'),(ST.players||[]).slice(0,6).map(p=>({name:p.name,v:p.quests+'/'+(S.quests||[]).length})),'v')}`;attachMap(true)}
+};
+const lm=[];function attachMap(big){maps=$$('canvas.m').map(c=>{const m=new LiveMap(c,{big});m.loadTiles();m.setPlayers(ST.players,ST.spawn);return m})}
+function focusPlayers(){for(const m of maps){const pl=ST.players||[];if(pl.length){const x=pl.reduce((a,p)=>a+p.x,0)/pl.length,z=pl.reduce((a,p)=>a+p.z,0)/pl.length;}}}
+async function refresh(){try{S=await jget('/api/status');ST=await jget('/api/stats');MET=await jget('/api/metrics');$('#nm').textContent=S.name;$('#on').textContent=`${S.online||0}/${S.max} ${t('online')}`;$('#addr').textContent=location.host;$('#qr').src='/api/qr?text='+encodeURIComponent(location.origin+'/');$('#clk').textContent=`${t('time')} ${todStr(S.tod)} · ${t('uptime')} ${fmtDur(S.uptime||0)}`;maps.forEach(m=>m.setPlayers(ST.players,ST.spawn));if(['stats','monitor','quests','combined'].includes(cur)&&!(maps.length&&cur==='map'))R[cur]()}catch(e){}}
+let cur='map';function show(m){cur=m;R[m]();$('#dots').innerHTML=MODES.map(x=>`<i class="${x===m?'on':''}"></i>`).join('')}
+function rotate(){idx=(idx+1)%MODES.length;show(MODES[idx])}
+document.addEventListener('keydown',e=>{const i=+e.key-1;if(i>=0&&i<MODES.length){mode=MODES[i];show(mode)}if(e.key==='f')document.documentElement.requestFullscreen?.();if(e.key==='r'){mode='rotate'}});
+(async()=>{await refresh();show(mode==='rotate'?MODES[0]:(MODES.includes(mode)?mode:'map'));setInterval(refresh,5000);setInterval(()=>{if(mode==='rotate')rotate()},Math.max(5,S.rotate_secs||20)*1000);setInterval(()=>maps.forEach(m=>m.loadTiles()),20000)})();
+</script></body></html>

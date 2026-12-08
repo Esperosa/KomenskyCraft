@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Luanti for the Web - Play Luanti Online</title>
+
+    <!--
+      For search engines and link previews. The page launches straight into
+      the game, and the launcher clears <body>, so this all lives in <head>.
+    -->
+    <meta name="description" content="Play Luanti online, free in your web browser. Luanti (formerly Minetest) is the open-source voxel game engine. No install needed. Ported to WebAssembly with Emscripten by paradust. MIT-licensed source on GitHub.">
+    <meta name="author" content="paradust (paradust7)">
+    <link rel="canonical" href="https://luanti.dustlabs.io/">
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32">
+    <link rel="icon" type="image/png" href="/favicon.png" sizes="96x96">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Luanti for the Web">
+    <meta property="og:title" content="Luanti for the Web">
+    <meta property="og:description" content="Play Luanti online, directly in your web browser. No install needed. Luanti (formerly Minetest), ported to WebAssembly by paradust.">
+    <meta property="og:url" content="https://luanti.dustlabs.io/">
+    <meta property="og:image" content="https://luanti.dustlabs.io/preview.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Luanti running in a web browser: a grassy hillside above the sea">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": ["VideoGame", "WebApplication"],
+          "@id": "https://luanti.dustlabs.io/#app",
+          "name": "Luanti for the Web",
+          "alternateName": ["Play Luanti Online", "Luanti WASM", "Minetest in the browser"],
+          "url": "https://luanti.dustlabs.io/",
+          "description": "Play Luanti online. Luanti (formerly Minetest), the free open-source voxel game engine, ported to the web with Emscripten and WebAssembly. Runs in the browser with no install, supports singleplayer, joining multiplayer servers, and hosting a world for friends.",
+          "image": "https://luanti.dustlabs.io/preview.png",
+          "screenshot": "https://luanti.dustlabs.io/preview.png",
+          "applicationCategory": "GameApplication",
+          "genre": ["Sandbox", "Voxel"],
+          "gamePlatform": "Web browser",
+          "operatingSystem": "Any",
+          "browserRequirements": "Requires JavaScript and WebAssembly",
+          "playMode": ["SinglePlayer", "MultiPlayer"],
+          "isAccessibleForFree": true,
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+          "author": { "@id": "https://github.com/paradust7#person" },
+          "isBasedOn": {
+            "@type": "SoftwareApplication",
+            "name": "Luanti",
+            "alternateName": "Minetest",
+            "url": "https://www.luanti.org/"
+          },
+          "license": "https://opensource.org/licenses/MIT",
+          "sameAs": ["https://github.com/paradust7/luanti-wasm"],
+          "discussionUrl": "https://discord.gg/sPdgUPcm4p"
+        },
+        {
+          "@type": "SoftwareSourceCode",
+          "name": "luanti-wasm",
+          "description": "Emscripten / WebAssembly port of Luanti.",
+          "codeRepository": "https://github.com/paradust7/luanti-wasm",
+          "license": "https://opensource.org/licenses/MIT",
+          "programmingLanguage": ["C++", "JavaScript"],
+          "runtimePlatform": "WebAssembly (Emscripten)",
+          "author": { "@id": "https://github.com/paradust7#person" },
+          "targetProduct": { "@id": "https://luanti.dustlabs.io/#app" }
+        },
+        {
+          "@type": "Person",
+          "@id": "https://github.com/paradust7#person",
+          "name": "paradust",
+          "alternateName": "paradust7",
+          "url": "https://github.com/paradust7"
+        }
+      ]
+    }
+    </script>
+  </head>
+  <body style="background-color: black">
+    <noscript>
+      <div style="color: #ddd; font-family: sans-serif; max-width: 40em; margin: 2em auto; line-height: 1.5">
+        <h1>Luanti for the Web</h1>
+        <p>Play Luanti online. Luanti (formerly Minetest), the free open-source voxel game engine,
+          ported to the web with Emscripten and WebAssembly by paradust.</p>
+        <p><strong>JavaScript and WebAssembly must be enabled to play.</strong></p>
+        <p>
+          <a style="color: #8cf" href="https://github.com/paradust7/luanti-wasm">Source code on GitHub</a> (MIT License)
+          |
+          <a style="color: #8cf" href="https://discord.gg/sPdgUPcm4p">Discord</a>
+        </p>
+      </div>
+    </noscript>
+    <script type="text/javascript" src="bcd44b872823/launcher.js"></script>
+    <script type="text/javascript">
+
+      // The regional proxies. Each speaks both WebTransport and WebSocket.
+      // WT is preferred, with fallback to WS on connect failure.
+      //
+      // The IP addresses are needed so that the client can detect when it is
+      // connecting to a UDP port on a proxy. In this case, instead of
+      // making an indirect connection (proxy to proxy), the connection is
+      // made directly to the target proxy using the DIAL command.
+      //
+      // The IP and hostnames must stay in sync.
+      const PROXY_REGIONS = [
+          ['na.dustlabs.io', 'North America (Dallas)', ['155.138.243.195']],
+          ['sa.dustlabs.io', 'South America (Sao Paulo)', ['216.238.102.62']],
+          ['eu.dustlabs.io', 'Europe (Frankfurt)', ['95.179.241.42']],
+          ['as.dustlabs.io', 'Asia (Singapore)', ['45.76.150.239']],
+          ['oc.dustlabs.io', 'Australia (Melbourne)', ['67.219.103.159']],
+      ];
+
+      // Used when no proxy answers in time.
+      const DEFAULT_PROXY_HOST = 'eu.dustlabs.io';
+
+      // How long the proxies get to answer before one is picked.
+      const PROXY_PROBE_MS = 2000;
+
+      // PINGs sent to each proxy, one after another. The best round trip
+      // counts.
+      const PROXY_PINGS = 3;
+
+      function proxyUrls(host) {
+          return [`wss://${host}:7777/`, `https://${host}:7770/`];
+      }
+
+      // ?proxy= picks the proxy, for testing. The probe still runs, and what
+      // it found is printed, but this wins. A value that starts one of the
+      // PROXY_REGIONS hosts picks that host (?proxy=eu is eu.dustlabs.io);
+      // anything else is taken as a hostname of its own.
+      function proxyOverride() {
+          const value = (new URLSearchParams(window.location.search).get('proxy') || '').trim();
+          if (!value) {
+              return null;
+          }
+          const lower = value.toLowerCase();
+          const match = PROXY_REGIONS.find(([host]) => host.startsWith(lower));
+          return match ? match[0] : value;
+      }
+
+      // Connects to every proxy at once and PINGs each over its WebSocket.
+      // Resolves to [wsUrl, wtUrl] for the one with the best round trip, once
+      // every proxy has answered or failed, or after PROXY_PROBE_MS at most.
+      // Only the PINGs are timed: the connection itself takes several round
+      // trips (TCP, TLS), and more for a cold DNS lookup.
+      function chooseProxy() {
+          return new Promise((resolve) => {
+              const start = performance.now();
+              const since = (t) => Math.round(performance.now() - t);
+              let decided = false;
+
+              const probes = PROXY_REGIONS.map(([host, region]) => {
+                  const probe = {
+                      host, region, ws: null, connected: false, done: false,
+                      pongs: 0, best: Infinity, sentAt: 0,
+                  };
+                  const stop = () => {
+                      probe.done = true;
+                      probe.ws.onopen = probe.ws.onmessage = null;
+                      probe.ws.onerror = probe.ws.onclose = null;
+                      probe.ws.close();
+                  };
+                  const fail = (why) => {
+                      if (probe.done || decided) {
+                          return;
+                      }
+                      consolePrint(`Proxy ${host}: ${why} after ${since(start)} ms`);
+                      stop();
+                      settleIfDone();
+                  };
+                  const ping = () => {
+                      probe.sentAt = performance.now();
+                      probe.ws.send(`PING ${probe.pongs}`);
+                  };
+                  probe.stop = stop;
+                  try {
+                      probe.ws = new WebSocket(proxyUrls(host)[0]);
+                  } catch (err) {
+                      consolePrint(`Proxy ${host}: ${err.message}`);
+                      probe.done = true;
+                      return probe;
+                  }
+                  probe.ws.onopen = () => {
+                      probe.connected = true;
+                      consolePrint(`Proxy ${host}: connected in ${since(start)} ms`);
+                      ping();
+                  };
+                  probe.ws.onmessage = (event) => {
+                      if (event.data !== `PONG ${probe.pongs}`) {
+                          fail(`unexpected reply ${JSON.stringify(String(event.data))}`);
+                          return;
+                      }
+                      const rtt = since(probe.sentAt);
+                      probe.pongs++;
+                      probe.best = Math.min(probe.best, rtt);
+                      consolePrint(`Proxy ${host}: pong in ${rtt} ms`);
+                      if (probe.pongs < PROXY_PINGS) {
+                          ping();
+                      } else {
+                          // The first proxy through every PING wins outright.
+                          stop();
+                          decide(probe);
+                      }
+                  };
+                  probe.ws.onerror = () => fail('connection error');
+                  probe.ws.onclose = (event) => fail(`connection closed (code ${event.code})`);
+                  return probe;
+              });
+
+              function settleIfDone() {
+                  if (probes.length == PROXY_REGIONS.length && probes.every(p => p.done)) {
+                      decide();
+                  }
+              }
+
+              // finished is the proxy that just answered every PING, if any.
+              // Otherwise the decision falls to the best round trip so far.
+              function decide(finished = null) {
+                  if (decided) {
+                      return;
+                  }
+                  decided = true;
+                  clearTimeout(timer);
+                  for (const probe of probes) {
+                      if (probe.done) {
+                          continue;
+                      }
+                      if (finished) {
+                          // Not given its full time, so not a timeout.
+                      } else if (!probe.connected) {
+                          consolePrint(`Proxy ${probe.host}: timed out connecting`);
+                      } else if (probe.pongs == 0) {
+                          consolePrint(`Proxy ${probe.host}: timed out waiting for pong`);
+                      }
+                      probe.stop();
+                  }
+                  // Lowest round trip wins. A tie goes to the earlier region.
+                  let winner = finished;
+                  for (const probe of (finished ? [] : probes)) {
+                      if (probe.pongs > 0 && (!winner || probe.best < winner.best)) {
+                          winner = probe;
+                      }
+                  }
+                  const override = proxyOverride();
+                  if (winner) {
+                      consolePrint(`Selected proxy ${winner.host}, ${winner.region} (${winner.best} ms)`);
+                  } else {
+                      consolePrint(`No proxy answered, ${override ? 'the default would be' : 'using the default'} ${DEFAULT_PROXY_HOST}`);
+                  }
+                  if (override) {
+                      consolePrint(`Using proxy ${override}, as ?proxy= asks`);
+                      resolve(proxyUrls(override));
+                  } else {
+                      resolve(proxyUrls(winner ? winner.host : DEFAULT_PROXY_HOST));
+                  }
+              }
+
+              const timer = setTimeout(decide, PROXY_PROBE_MS);
+              // Every proxy may already have failed, synchronously.
+              settleIfDone();
+          });
+      }
+
+      // Started before anything else, so the probe overlaps the downloads.
+      const proxyChoice = Promise.resolve(null); // KomenskyCraft: žádné sondování veřejných proxy
+
+      function printFatal(message) {
+          consolePrint("**************** FATAL ERROR ******************");
+          consolePrint(`${message}`);
+          consolePrint("***********************************************");
+      }
+
+      // What the packs the launcher always loads are, in words.
+      const PACK_DESCRIPTIONS = {
+          base: 'Luanti files',
+          certs: 'TLS certificates',
+      };
+
+      // Turns a launcher task name, "<action>:<subject>", into something a
+      // player can make sense of.
+      function describeTask(task) {
+          if (task == 'wasm_module') {
+              return 'Loading wasm module';
+          }
+          const sep = task.indexOf(':');
+          const action = (sep < 0) ? task : task.slice(0, sep);
+          const subject = (sep < 0) ? '' : task.slice(sep + 1);
+          const pack = PACK_DESCRIPTIONS[subject] || `pack ${subject}`;
+          switch (action) {
+              case 'download': return `Downloading ${pack}`;
+              case 'install': return `Installing ${pack}`;
+              default: return `Task ${task}`;
+          }
+      }
+
+      // The last percentage printed for each task. Progress comes in far more
+      // often than is worth printing, and sometimes repeats, so a task is only
+      // printed when it first starts, when it has moved up by at least 10%,
+      // and when it reaches 100%. Each value is printed at most once.
+      const lastPrinted = new Map();
+
+      function reportProgress(task, progress) {
+          const percent = Math.max(0, Math.min(100, Math.floor(progress * 100)));
+          const last = lastPrinted.get(task);
+          if (last !== undefined) {
+              if (last == 100 && percent < 100) {
+                  // Finished before, so this is the same task run again
+                  // (say, a world zipped a second time). Start over.
+              } else if (percent == last) {
+                  return;
+              } else if (percent < 100 && percent < last + 10) {
+                  return;
+              }
+          }
+          lastPrinted.set(task, percent);
+          consolePrint(`${describeTask(task)}: ${percent}%`);
+      }
+
+      // Everything happens on the terminal the launcher puts up, until the
+      // game draws its first frame.
+      function startLuanti() {
+          const params = new URLSearchParams(window.location.search);
+          const args = LuantiArgs.fromQueryString(window.location.search);
+          try { const pw = sessionStorage.getItem('kc_pw'); if (pw && !args.password) { args.password = pw; sessionStorage.removeItem('kc_pw'); } } catch (e) {}
+
+          const mtl = new LuantiLauncher();
+          mtl.onprogress = reportProgress;
+          mtl.onexit = (status) => {
+              consolePrint(`Luanti exited with status ${status}. Reload to play again.`);
+              showRestartPanel();
+          };
+          mtl.onerror = printFatal;
+
+          // ?storage=volume (the default), opfs or memory. See setStorage().
+          const storage = params.get('storage') || 'volume';
+          try {
+              mtl.setStorage(storage);
+          } catch (err) {
+              // Stops the launcher before it sets any storage up.
+              mtl.failStorage(`${err.message}. Use ?storage=memory, ?storage=opfs or ?storage=volume.`);
+              return;
+          }
+
+          consolePrint("Luanti Arguments: " + JSON.stringify(args.toArray(), null, '    '));
+          consolePrint("Data Packs: " + JSON.stringify(args.packs, null, '    '));
+          consolePrint("Storage: " + storage);
+
+          // The browser's language is only a default, and a language already
+          // in minetest.conf (say, one picked in-game) is kept. A ?lang=
+          // parameter asks for a language for this visit, so it replaces it.
+          // KomenskyCraft: grafický profil podle zařízení (?q=low|mid|high přepíše) a ladicí FPS (?debug).
+          (function () {
+              const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+              const q = params.get('q') || ((cores <= 2 || mem <= 2) ? 'low' : (cores <= 4 ? 'mid' : 'high'));
+              const P = {
+                  low: {viewing_range: 50, fps_max: 60, smooth_lighting: false, enable_dynamic_shadows: false, leaves_style: 'simple', enable_particles: false, mip_map: false, enable_waving_water: false, enable_waving_leaves: false, enable_waving_plants: false, enable_clouds: false},
+                  mid: {viewing_range: 90, fps_max: 60, smooth_lighting: true, enable_dynamic_shadows: false, leaves_style: 'fancy', enable_waving_leaves: false, enable_waving_plants: false, enable_clouds: true},
+                  high: {viewing_range: 140, fps_max: 60, smooth_lighting: true, enable_waving_leaves: true, enable_waving_plants: true, enable_clouds: true},
+              }[q] || {};
+              for (const k in P) mtl.setConf(k, String(P[k]));
+              if (params.has('debug')) mtl.setConf('show_debug', 'true');
+              consolePrint('Grafický profil: ' + q);
+          })();
+          mtl.setLang(getDefaultLanguage(), params.has('lang'));
+
+          // Launching waits for the proxy probe started at the top of the
+          // page. The launcher's own loading (the wasm module, the base and
+          // certs packs) is already under way meanwhile.
+          mtl.setPeers([].map(([host, region, ips]) => {
+              const [ws, wt] = proxyUrls(host);
+              return {ws, wt, ips};
+          }));
+          // KomenskyCraft: lokální proxy na stejném počítači jako stránka.
+          (function () {
+              const wsUrl = (location.protocol === 'https:' ? 'wss://' + location.hostname + ':7778/' : 'ws://' + location.hostname + ':7777/');
+              mtl.setProxy(wsUrl, '');
+              mtl.launch(args);
+          })();
+      }
+
+      startLuanti();
+    </script>
+  </body>
+</html>

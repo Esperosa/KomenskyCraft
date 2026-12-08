@@ -1,0 +1,13 @@
+import { chromium } from 'playwright-core';
+const q=process.argv[2]||'high', name=process.argv[3]||'Fps1', thr=+process.argv[4]||1;
+const b = await chromium.launch({ executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args:['--enable-gpu','--ignore-gpu-blocklist'] });
+const ctx = await b.newContext({viewport:{width:1280,height:720}, ignoreHTTPSErrors:true});
+const p = await ctx.newPage();
+await p.goto('https://192.168.1.133:8443/'); await p.waitForTimeout(2500);
+await p.fill('#nick',name); await p.fill('#pw','heslo1234');
+await p.evaluate(()=>{sessionStorage.setItem('kc_pw','heslo1234')});
+await p.goto(`https://192.168.1.133:8443/play/?go&name=${name}&address=192.168.1.133&port=30000&q=${q}&debug`);
+await p.waitForTimeout(70000);
+await p.screenshot({path:`fps_${q}.png`, clip:{x:0,y:0,width:900,height:90}});
+await p.screenshot({path:`fps_${q}_full.png`});
+await b.close();

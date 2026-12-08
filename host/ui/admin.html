@@ -1,0 +1,32 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>KomenskyCraft – správa</title><link rel="stylesheet" href="/kc.css">
+<style>
+body{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+.bar{display:none;min-height:56px;grid-column:1/-1;align-items:center;gap:10px;padding:6px var(--pad);background:var(--panel);border-bottom:1px solid var(--line)}
+nav{grid-row:1/-1;background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;overflow:auto;display:flex;flex-direction:column}
+nav .brand{padding:0 8px 12px}
+nav #nav a{display:flex;align-items:center;min-height:var(--tap);padding:0 12px;border-radius:var(--rad-s);color:var(--ink);text-decoration:none}
+nav #nav a.on{background:var(--chip);font-weight:700;box-shadow:inset 3px 0 0 var(--acc)}nav #nav a:hover{background:var(--chip)}
+main{overflow:auto;padding:var(--pad);padding-bottom:40px;min-width:0}
+.pill{padding:4px 14px;border-radius:99px;font-weight:700;font-size:.9rem}.pill.on{background:var(--chip);color:var(--ok)}.pill.off{background:var(--chip-bad);color:var(--bad)}
+.lnk{display:flex;gap:8px 10px;align-items:center;margin:8px 0;flex-wrap:wrap}.lnk .ll{width:100%;font-weight:600}.lnk code{flex:1 1 220px;overflow:auto;white-space:nowrap}
+#wiz{position:fixed;inset:0;background:var(--bg);z-index:60;overflow:auto;padding:clamp(12px,4vw,30px)}#wiz .card{max-width:760px;margin:0 auto}
+.steps2{display:flex;gap:8px;margin-bottom:14px}.steps2 i{flex:1;height:6px;border-radius:4px;background:var(--line)}.steps2 i.on{background:var(--acc)}
+pre{background:var(--panel2);padding:12px;border-radius:var(--rad-s);max-height:60vh;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
+main table{display:block;max-width:100%;overflow-x:auto}main td,main th{white-space:nowrap}main input[type=number]{max-width:100%}
+main .row>h1{font-size:clamp(1.3rem,1.1rem + 1vw,1.8rem)}
+@media (max-width:900px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .bar{display:flex}
+ nav{position:fixed;z-index:50;inset:0 auto 0 0;width:min(82vw,300px);transform:translateX(-102%);transition:transform .2s;box-shadow:var(--shadow)}
+ body.menu nav{transform:none}
+ body.menu::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40}
+ body.menu nav{z-index:51}
+}
+</style></head>
+<body>
+<div class="bar"><button id="mb" aria-label="Menu" style="min-width:44px;padding:0">☰</button><b>KomenskyCraft</b><span class="sp"></span><span class="pill off" id="mst">…</span></div>
+<nav aria-label="Panely správy"><a class="brand" href="#"><span class="logo" aria-hidden="true"></span><span>KomenskyCraft</span></a><div id="nav"></div><div style="padding:14px 8px;margin-top:auto" class="small mut" id="evt"></div></nav>
+<main id="main"></main><div id="wiz" hidden></div>
+<script src="/kc.js"></script><script src="/lang.js"></script><script src="/map.js"></script><script src="/admin.js"></script>
+<script>$('#mb').onclick=()=>document.body.classList.toggle('menu');</script>
+</body></html>

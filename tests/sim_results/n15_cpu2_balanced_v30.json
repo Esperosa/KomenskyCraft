@@ -1,0 +1,15 @@
+{
+ "players_requested": 15,
+ "duration_s": 300,
+ "server_cpus": 2.0,
+ "profile": "balanced",
+ "online_max": 15,
+ "samples": 52,
+ "samples_at_full_load": 44,
+ "step_ms_p50_median": 100.4,
+ "step_ms_p95_median": 111.6,
+ "step_ms_max_worst": 434.9,
+ "step_ms_max_p95_of_windows": 322.2,
+ "server_cpu_pct_avg": 19.454545454545453,
+ "server_mem_mb_max": 824.0
+}

@@ -1,0 +1,24 @@
+/* Živá mapa: dlaždice 16x16 bloků (PNG v base64) + hráči. Jen čtení. */
+class LiveMap{
+  constructor(cv,opt={}){this.cv=cv;this.opt=opt;this.tiles=new Map();this.players=[];this.spawn=null;this.view={x:0,z:0,s:3};this.drag=null;this.follow=true;this.hover=null;this.fit=false;
+    cv.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY<0?1.2:1/1.2;const r=cv.getBoundingClientRect();const b=this.toWorld(e.clientX-r.left,e.clientY-r.top);this.view.s=Math.min(24,Math.max(.4,this.view.s*f));const a=this.toWorld(e.clientX-r.left,e.clientY-r.top);this.view.x+=b.x-a.x;this.view.z+=b.z-a.z;this.follow=false;this.draw()},{passive:false});
+    this.ptrs=new Map();cv.addEventListener('pointerdown',e=>{this.ptrs.set(e.pointerId,[e.clientX,e.clientY]);this.drag={x:e.clientX,z:e.clientY};cv.setPointerCapture(e.pointerId);this.follow=false});
+    cv.addEventListener('pointermove',e=>{if(this.ptrs.size===2){const o=[...this.ptrs.values()];const d0=Math.hypot(o[0][0]-o[1][0],o[0][1]-o[1][1]);this.ptrs.set(e.pointerId,[e.clientX,e.clientY]);const n=[...this.ptrs.values()];const d1=Math.hypot(n[0][0]-n[1][0],n[0][1]-n[1][1]);if(d0>0)this.zoomBy(d1/d0);this.drag=null;return}if(this.ptrs.has(e.pointerId))this.ptrs.set(e.pointerId,[e.clientX,e.clientY]);const r=cv.getBoundingClientRect();this.hover=this.toWorld(e.clientX-r.left,e.clientY-r.top);if(this.drag){this.view.x-=(e.clientX-this.drag.x)/this.view.s;this.view.z+=(e.clientY-this.drag.z)/this.view.s;this.drag={x:e.clientX,z:e.clientY}}this.draw()});
+    const up=e=>{this.ptrs.delete(e.pointerId);this.drag=null};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+    new ResizeObserver(()=>this.resize()).observe(cv);this.resize()}
+  resize(){const d=devicePixelRatio||1,r=this.cv.getBoundingClientRect();this.cv.width=r.width*d;this.cv.height=r.height*d;this.W=r.width;this.H=r.height;this.draw()}
+  toWorld(px,py){return{x:this.view.x+(px-this.W/2)/this.view.s,z:this.view.z-(py-this.H/2)/this.view.s}}
+  toScreen(x,z){return{x:this.W/2+(x-this.view.x)*this.view.s,y:this.H/2-(z-this.view.z)*this.view.s}}
+  async loadTiles(){try{const j=await (await fetch('/api/map',{cache:'no-store'})).json();for(const k in j){if(this.tiles.has(k)&&this.tiles.get(k).src===j[k])continue;const img=new Image();img.src=j[k];const t={img,src:j[k]};img.onload=()=>this.draw();this.tiles.set(k,t)}
+      if(!this.fit&&this.tiles.size){this.fit=true;let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const k of this.tiles.keys()){const[x,z]=k.split(',').map(Number);a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,z);d=Math.max(d,z)}this.view.x=(a+b+1)*8;this.view.z=(c+d+1)*8;this.view.s=Math.max(.6,Math.min(6,Math.min(this.W/((b-a+1)*16+32),this.H/((d-c+1)*16+32))))}}catch(e){}this.draw()}
+  setPlayers(p,spawn){this.players=p||[];this.spawn=spawn;if(this.follow&&this.opt.follow&&this.players.length){}this.draw()}
+  draw(){const c=this.cv.getContext('2d'),d=devicePixelRatio||1;c.setTransform(d,0,0,d,0,0);const css=getComputedStyle(document.documentElement);c.fillStyle=css.getPropertyValue('--bg')||'#111';c.fillRect(0,0,this.W,this.H);c.imageSmoothingEnabled=false;
+    const s=this.view.s;for(const[k,t]of this.tiles){if(!t.img.complete||!t.img.naturalWidth)continue;const[bx,bz]=k.split(',').map(Number);const p=this.toScreen(bx*16,bz*16+16);if(p.x>this.W||p.y>this.H||p.x+16*s<0||p.y+16*s<0)continue;c.drawImage(t.img,p.x,p.y,16*s+.5,16*s+.5)}
+    if(s>=2.5){c.strokeStyle='rgba(255,255,255,.08)';c.lineWidth=1;for(const[k]of this.tiles){const[bx,bz]=k.split(',').map(Number);const p=this.toScreen(bx*16,bz*16+16);c.strokeRect(p.x,p.y,16*s,16*s)}}
+    if(!this.tiles.size){c.fillStyle=css.getPropertyValue('--mut')||'#888';c.font='600 14px system-ui';c.textAlign='center';c.fillText('Zatím nikdo nic neprozkoumal – mapa se vykreslí kolem hráčů.',this.W/2,this.H/2-24);c.textAlign='left'}
+    if(this.spawn){const p=this.toScreen(this.spawn.x,this.spawn.z);c.fillStyle='#ffd23f';c.strokeStyle='#000';c.beginPath();c.moveTo(p.x,p.y-10);c.lineTo(p.x+7,p.y+5);c.lineTo(p.x-7,p.y+5);c.closePath();c.fill();c.stroke();c.fillStyle='#fff';c.font='600 12px system-ui';c.fillText('Spawn',p.x+10,p.y+4)}
+    const big=this.opt.big;for(const pl of this.players){const p=this.toScreen(pl.x,pl.z);c.fillStyle='#ff4d4d';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,big?9:6,0,7);c.fill();c.stroke();c.font=(big?'700 18px':'600 12px')+' system-ui';c.lineWidth=3;c.strokeStyle='rgba(0,0,0,.75)';c.strokeText(pl.name,p.x+(big?13:9),p.y+4);c.fillStyle='#fff';c.fillText(pl.name,p.x+(big?13:9),p.y+4)}
+    if(this.hover&&!this.opt.big){c.fillStyle='rgba(0,0,0,.6)';c.fillRect(8,this.H-26,170,20);c.fillStyle='#fff';c.font='12px system-ui';c.fillText(`X ${Math.floor(this.hover.x)}  Z ${Math.floor(this.hover.z)}`,14,this.H-12)}}
+  zoomBy(f){this.view.s=Math.min(24,Math.max(.4,this.view.s*f));this.follow=false;this.draw()}
+  centerOn(x,z){this.view.x=x;this.view.z=z;this.draw()}
+}

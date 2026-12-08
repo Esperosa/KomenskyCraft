@@ -1,0 +1,40 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Připojení – KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
+<style>
+body{padding-bottom:40px}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(16px,4vw,40px) var(--pad)}
+.os{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.os button[aria-pressed=true]{background:var(--chip);border-color:var(--acc)}
+.panel{display:none}.panel.on{display:block}
+ol.how{padding-left:1.2em;margin:.4rem 0}ol.how li{margin:.35rem 0}
+.fin{padding:12px 0;margin-top:20px}
+</style></head>
+<body><div class="wrap">
+<div class="row" style="margin-bottom:14px"><span class="logo" aria-hidden="true"></span><b style="font-size:1.1rem">KomenskyCraft</b><span class="sp"></span><select id="lg" class="compact" aria-label="Jazyk"><option value="cs">CZ</option><option value="en">EN</option></select></div>
+<h1 data-i="s_title">Jak se připojit do hry</h1>
+<p class="mut" data-i="s_lead">Hra běží přímo v prohlížeči – nic neinstaluješ. Jen jednou na každém zařízení povolíš certifikát školního serveru, aby prohlížeč mohl hru spustit přes zabezpečené spojení.</p>
+<ol class="steps">
+ <li><h3 data-i="s_1">Stáhni certifikát</h3><div><p class="small mut" data-i="s_1t">Soubor je jen veřejný „podpis“ školního serveru. Neobsahuje žádné soukromé údaje.</p>
+  <p><a class="btn p lg" href="/ca.crt" id="dl" download>⬇ <span data-i="s_dl">Stáhnout certifikát</span></a></p><p class="hint">Adresa souboru: <code id="curl"></code></p></div></li>
+ <li><h3 data-i="s_2">Nainstaluj ho na tomto zařízení</h3><div>
+  <div class="os" role="group" aria-label="Zařízení"><button data-os="win" aria-pressed="true">Windows</button><button data-os="chromebook" aria-pressed="false">Chromebook</button><button data-os="android" aria-pressed="false">Android</button><button data-os="ios" aria-pressed="false">iPad / iPhone</button><button data-os="mac" aria-pressed="false">macOS</button></div>
+  <div class="panel on" id="p-win"><ol class="how"><li>Dvojklik na stažený soubor <code>KomenskyCraft-CA.crt</code> → <b>Nainstalovat certifikát</b>.</li><li>Vyber <b>Aktuální uživatel</b> → <b>Další</b>.</li><li>Zvol <b>Všechny certifikáty umístit do následujícího úložiště</b> → <b>Procházet</b> → <b>Důvěryhodné kořenové certifikační autority</b>.</li><li>Potvrď varování Windows tlačítkem <b>Ano</b> a <b>restartuj prohlížeč</b>.</li></ol></div>
+  <div class="panel" id="p-chromebook"><ol class="how"><li>V Chrome otevři <code>chrome://certificate-manager/localcerts</code> (případně Nastavení → Soukromí a zabezpečení → Zabezpečení → Spravovat certifikáty).</li><li>Na kartě <b>Autority</b> (Authorities) zvol <b>Importovat</b> a vyber stažený soubor.</li><li>Zaškrtni <b>Důvěřovat tomuto certifikátu pro identifikaci webů</b>.</li></ol><p class="small mut">Na školních Chromebookech certifikát obvykle nasadí správce přes Google Admin.</p></div>
+  <div class="panel" id="p-android"><ol class="how"><li>Nastavení → <b>Zabezpečení</b> → <b>Další zabezpečení</b> → <b>Šifrování a přihlašovací údaje</b> → <b>Instalovat certifikát</b> → <b>Certifikát CA</b>.</li><li>Vyber stažený soubor a potvrď varování.</li></ol></div>
+  <div class="panel" id="p-ios"><ol class="how"><li>Otevři stažený soubor a v Nastavení zvol <b>Nainstalovat profil</b>.</li><li>Nastavení → Obecné → Informace → <b>Nastavení důvěry certifikátů</b> a zapni důvěru pro KomenskyCraft.</li></ol></div>
+  <div class="panel" id="p-mac"><ol class="how"><li>Dvojklik na soubor → otevře se Klíčenka (Keychain).</li><li>Najdi „KomenskyCraft“, otevři ho, rozbal <b>Důvěřovat</b> a nastav <b>Vždy důvěřovat</b>.</li></ol></div>
+ </div></li>
+ <li><h3 data-i="s_3">Otevři hru</h3><div><p class="small mut" data-i="s_3t">Po restartu prohlížeče klikni níže. Zadáš přezdívku a heslo (účet se při prvním vstupu vytvoří).</p></div></li>
+</ol>
+<div class="fin"><a class="btn p lg" id="go" href="#" style="width:100%"><span data-i="s_go">Pokračovat ke hře</span> →</a><p class="hint center" id="gourl"></p></div>
+<details><summary data-i="s_prob">Něco nefunguje?</summary><ul class="small"><li>Prohlížeč pořád hlásí „nezabezpečené“ → certifikát není nainstalovaný, nebo jsi zapomněl(a) prohlížeč restartovat.</li><li>Stránka se nenačte → zařízení musí být ve stejné síti jako server a školní Wi-Fi nesmí izolovat zařízení.</li><li>Černá obrazovka ve hře → obnov stránku (F5) a počkej asi 30 s.</li></ul></details>
+</div>
+<script src="/kc.js"></script><script src="/lang.js"></script><script>
+Object.assign(I18N.cs,{s_title:'Jak se připojit do hry',s_lead:'Hra běží přímo v prohlížeči – nic neinstaluješ. Jen jednou na každém zařízení povolíš certifikát školního serveru, aby prohlížeč mohl hru spustit přes zabezpečené spojení.',s_1:'Stáhni certifikát',s_1t:'Soubor je jen veřejný „podpis“ školního serveru. Neobsahuje žádné soukromé údaje.',s_dl:'Stáhnout certifikát',s_2:'Nainstaluj ho na tomto zařízení',s_3:'Otevři hru',s_3t:'Po restartu prohlížeče klikni níže. Zadáš přezdívku a heslo (účet se při prvním vstupu vytvoří).',s_go:'Pokračovat ke hře',s_prob:'Něco nefunguje?'});
+Object.assign(I18N.en,{s_title:'How to join the game',s_lead:'The game runs in your browser – nothing to install. Once per device you allow the school server\'s certificate so the browser can run the game over a secure connection.',s_1:'Download the certificate',s_1t:'The file is just the school server\'s public "signature". It contains no private data.',s_dl:'Download certificate',s_2:'Install it on this device',s_3:'Open the game',s_3t:'After restarting the browser, click below. Enter a nickname and password (the account is created on first join).',s_go:'Continue to the game',s_prob:'Something not working?'});
+$('#lg').value=lang();$('#lg').onchange=e=>setLang(e.target.value);applyI18n();
+const https='https://'+location.hostname+':{{HTTPS_PORT}}/';
+$('#go').href=https;$('#gourl').textContent=https;$('#curl').textContent=location.origin+'/ca.crt';
+const ua=navigator.userAgent;const guess=/CrOS/.test(ua)?'chromebook':/Android/.test(ua)?'android':/iPhone|iPad|iPod/.test(ua)?'ios':/Mac/.test(ua)?'mac':'win';
+function os(k){$$('.os button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.os===k));$$('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+k))}
+$$('.os button').forEach(b=>b.onclick=()=>os(b.dataset.os));os(guess);
+</script></body></html>

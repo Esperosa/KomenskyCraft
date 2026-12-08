@@ -1,0 +1,13 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Nápověda – KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
+<style>main{max-width:800px;padding-block:20px 48px}ol.how{padding-left:1.2em}ol.how li{margin:.35rem 0}</style></head>
+<body><header id="top"></header>
+<main class="container stack"><h1>Jak se připojit</h1>
+<section class="card"><h2>1. Jednorázově: důvěřuj certifikátu serveru</h2><p>Hra běží v prohlížeči a ten ji pustí jen přes šifrované spojení (HTTPS). Server má vlastní certifikát, který musí zařízení jednou přijmout.</p>
+<p><a class="btn p lg" href="/ca.crt">⬇ Stáhnout certifikát</a></p><p class="hint">Nejjednodušší je otevřít <b>úvodní odkaz od učitele</b> (začíná <code>http://</code>) – průvodce tě provede podle tvého zařízení.</p>
+<details open><summary>Windows (Chrome, Edge)</summary><ol class="how"><li>Dvojklik na stažený soubor → <b>Nainstalovat certifikát</b> → <b>Aktuální uživatel</b>.</li><li>Zvol <b>Všechny certifikáty umístit do následujícího úložiště</b> → <b>Důvěryhodné kořenové certifikační autority</b>.</li><li>Restartuj prohlížeč.</li></ol></details>
+<details><summary>Chromebook</summary><ol class="how"><li>Otevři <code>chrome://certificate-manager/localcerts</code> → <b>Import</b> a vyber soubor.</li><li>Na školních Chromebookech certifikát nasadí správce přes Google Admin.</li></ol></details>
+<details><summary>Android, iPad, macOS</summary><p>Postup podle zařízení najdeš na úvodní stránce <code>http://adresa-serveru:8080</code>.</p></details>
+<p class="small mut">Školní počítače: správce může certifikát rozeslat najednou přes zásady domény (GPO).</p></section>
+<section class="card"><h2>2. Otevři portál</h2><p>Zadej adresu od učitele (<code>https://…:8443</code>), přezdívku a heslo a klikni <b>Vstoupit do hry</b>.</p></section>
+<section class="card"><h2>Problémy</h2><ul><li><b>Prohlížeč hlásí nezabezpečené spojení</b> – chybí krok 1 nebo adresa nesouhlasí s IP serveru.</li><li><b>Černá obrazovka / „Luanti exited“</b> – obnov stránku (F5). Pomalý počítač: ve hře sniž vzdálenost vykreslování.</li><li><b>Nejde se připojit</b> – počítač musí být ve stejné síti jako server; síť školy nesmí izolovat zařízení.</li></ul></section></main>
+<script src="/kc.js"></script><script src="/lang.js"></script><script>topbar('/help');applyI18n();</script></body></html>

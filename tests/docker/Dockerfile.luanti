@@ -1,0 +1,13 @@
+# Linux sestavení Luanti 5.18.1 (server + klient) pro simulace v Dockeru – stejná verze jako v produkci.
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates pkg-config \
+    libpng-dev libjpeg-dev libsqlite3-dev libzstd-dev zlib1g-dev libcurl4-openssl-dev libluajit-5.1-dev libogg-dev libvorbis-dev libopenal-dev \
+    libfreetype-dev libgl1-mesa-dev libsdl2-dev libgmp-dev libzip-dev libopengl-dev libglu1-mesa-dev libjsoncpp-dev libx11-dev libxi-dev xvfb xauth libgl1-mesa-dri \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch 5.18.1 https://github.com/luanti-org/luanti.git /src
+WORKDIR /src
+RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DRUN_IN_PLACE=TRUE -DBUILD_SERVER=TRUE -DBUILD_CLIENT=TRUE -DBUILD_UNITTESTS=FALSE -DENABLE_GETTEXT=OFF -DENABLE_SOUND=OFF -DENABLE_CURSES=OFF -DENABLE_POSTGRESQL=OFF -DENABLE_REDIS=OFF -DENABLE_LEVELDB=OFF -DENABLE_PROMETHEUS=OFF -DENABLE_SPATIAL=OFF \
+ && cmake --build build -j6 \
+ && cp -r bin builtin fonts textures client locale /opt/ 2>/dev/null; mkdir -p /opt/l && cp -r /src/bin /src/builtin /src/fonts /src/textures /src/client /src/locale /opt/l/ 2>/dev/null; ls /opt/l/bin
+WORKDIR /opt/l

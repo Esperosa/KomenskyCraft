@@ -1,0 +1,43 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KomenskyCraft – zpráva o testech</title>
+<style>:root{--bg:#fff;--fg:#1c2330;--mut:#5b6678;--ok:#157347;--no:#b42318;--na:#8a6100;--line:#d8dde6}@media(prefers-color-scheme:dark){:root{--bg:#131820;--fg:#e6eaf1;--mut:#9aa6b8;--ok:#4cc38a;--no:#ff7b72;--na:#e3b341;--line:#2b3442}}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:16px 16px 48px}table{border-collapse:collapse;width:100%;margin:8px 0 24px;display:block;overflow-x:auto}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}td.n{text-align:right}.ok{color:var(--ok);font-weight:600}.no{color:var(--no);font-weight:600}.na{color:var(--na);font-weight:600}.mut{color:var(--mut)}pre{overflow:auto;background:rgba(127,127,127,.12);padding:10px;border-radius:8px;font-size:12.5px}img{max-width:100%;border:1px solid var(--line);border-radius:8px}</style>
+<h1>KomenskyCraft – zpráva o testech</h1>
+<p class="mut">Datum 2026-12-08. Prostředí: Windows 11 Pro, i7-13700K, 64 GB RAM, reálná GPU. Simulace v Dockeru (Linux), UI snímky v Dockeru + headless Edge; nic neběželo na HP micro ani na čistých VM. Měřené hodnoty jsou odděleny od odhadů. Podrobně documentation/TESTING.md.</p>
+<h2>Funkce</h2><table><tr><th>Co</th><th>Stav</th></tr>
+<tr><td>Start/stop, průvodce, režim --headless</td><td class="ok">prošlo</td></tr>
+<tr><td>Vstup do hry v prohlížeči po přihlášení (57 FPS, headless Edge s GPU)</td><td class="ok">prošlo</td></tr>
+<tr><td>Mapa, tabule, statistiky, QR, žebříčky</td><td class="ok">prošlo</td></tr>
+<tr><td>Obnova po násilném ukončení serveru</td><td class="ok">prošlo</td></tr>
+<tr><td>Obnova ze zálohy end-to-end (258 → 146 → 258 účtů)</td><td class="ok">prošlo</td></tr>
+<tr><td>Spawn uvnitř terénu (nalezená chyba)</td><td class="ok">opraveno, ověřeno</td></tr>
+<tr><td>http:// bez TLS</td><td class="no">nefunguje (nutné HTTPS + certifikát)</td></tr></table>
+<h2>UX a responzivita</h2><p>Telefon, tablet, notebook, tabule; světlý/tmavý motiv; bez vodorovného přesahu a bez chyb JS na všech stránkách (automatická kontrola). Snímky v screenshots/ux/. Neověřeno čtečkou obrazovky ani na reálném dotykovém zařízení.</p>
+<h2>Simulace zátěže (Docker, naměřeno)</h2><table><tr><th>Hráči</th><th>CPU serveru</th><th>dohled klientů</th><th>krok p50 (ms)</th><th>krok p95 (ms)</th><th>špička (ms)</th><th>CPU ø</th><th>RAM max (MB)</th></tr><tr><td>15</td><td>1</td><td>30</td><td class='n'>101</td><td class='n'>119</td><td class='n'>487</td><td class='n'>30 %</td><td class='n'>911</td></tr><tr><td>15</td><td>2</td><td>30</td><td class='n'>100</td><td class='n'>112</td><td class='n'>435</td><td class='n'>19 %</td><td class='n'>824</td></tr><tr><td>30</td><td>1</td><td>90</td><td class='n'>101</td><td class='n'>153</td><td class='n'>779</td><td class='n'>60 %</td><td class='n'>1339</td></tr><tr><td>30</td><td>2</td><td>30</td><td class='n'>101</td><td class='n'>139</td><td class='n'>828</td><td class='n'>43 %</td><td class='n'>1121</td></tr><tr><td>3</td><td>2</td><td>30</td><td class='n'>101</td><td class='n'>104</td><td class='n'>266</td><td class='n'>10 %</td><td class='n'>529</td></tr></table>
+<p class="mut">Krok 100 ms = bez zpoždění. Boti chodí, nekopou ani nebojují. Dřívější „lag 3,8 s“ bylo zkresleno tím, že klienti běželi na stejném PC jako server. <b>Na HP micro neověřeno</b> – jádro tohoto PC je řádově rychlejší.</p>
+<h2>Bezpečnostní kontrola zvenčí</h2><pre>PASS  admin port 8099 není dostupný z LAN
+PASS  veřejný port nevystavuje /api/act/stop (404)
+PASS  veřejný port nevystavuje /api/act/quit (404)
+PASS  veřejný port nevystavuje /api/state (404)
+PASS  veřejný port nevystavuje /api/hw (404)
+PASS  veřejný port nevystavuje /api/export (404)
+PASS  veřejný port nevystavuje /api/import (404)
+PASS  veřejný port nevystavuje /api/log/luanti (404)
+PASS  bez úniku přes /play/../../data/certs/server.key
+PASS  bez úniku přes /play/%2e%2e/%2e%2e/data/certs/server.key
+PASS  bez úniku přes /play/..%2f..%2fdata%2fcerts%2fserver.key
+PASS  bez úniku přes /play/%252e%252e/data/server.conf
+PASS  bez úniku přes /..%5c..%5cdata%5cconfig.json
+PASS  ca.crt neobsahuje soukromý klíč
+PASS  ca.crt je certifikát
+PASS  HTTP 8080: /api/state jen přesměrováno
+PASS  hlavička cross-origin-opener-policy
+PASS  hlavička cross-origin-embedder-policy
+PASS  hlavička x-content-type-options
+PASS  TLS tls1 odmítnuto
+PASS  TLS tls1_1 odmítnuto
+PASS  TLS 1.3 funguje (TLS 1.2 server nenabízí – jen moderní prohlížeče)
+PASS  QR s dlouhým vstupem nespadne
+PASS  server po testech žije
+VÝSLEDEK: 24 prošlo, 0 selhalo</pre>
+<h2>Ukázky</h2><p><img src="../screenshots/gameplay/h01-spawn.png" alt="Hra"><br><img src="../screenshots/ux/portal-laptop-light.png" alt="Portál"></p>
+<h2>Neprovedeno</h2><ul><li>HP micro, čisté Windows VM, test s odpojeným internetem</li><li>Testy 60 min / 8 h, síťová degradace, restart Windows</li><li>Prohlížečoví klienti při 25–30 hráčích</li><li>Penetrační test, DoS, čtečka obrazovky, Firefox/Safari</li></ul></html>
