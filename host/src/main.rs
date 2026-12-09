@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 fn main() {
     // Jediná instance: pokud už administrace naslouchá, další spuštění skončí (jinak by dvě instance sdílely svět)
-    if std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], host::ADMIN_PORT)), std::time::Duration::from_millis(400)).is_ok() {
+    if std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], host::admin_port())), std::time::Duration::from_millis(400)).is_ok() {
         std::process::exit(1);
     }
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -23,7 +23,7 @@ fn main() {
         }
     }
     let st = state.clone();
-    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio");
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).max_blocking_threads(16).enable_all().build().expect("tokio");
     let handle = rt.handle().clone();
     std::thread::spawn(move || {
         handle.block_on(async move { web::run(st).await });
@@ -51,11 +51,11 @@ fn gui(state: Arc<host::AppState>, rt: tokio::runtime::Runtime) {
         .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 820.0))
         .build(&event_loop)
         .expect("okno");
-    let url = format!("http://127.0.0.1:{}/", host::ADMIN_PORT);
+    let url = format!("http://127.0.0.1:{}/", host::admin_port());
     let extracting = bundle::needs_extract(&state.home);
     let wait_admin = move || {
         for _ in 0..80 {
-            if std::net::TcpStream::connect(("127.0.0.1", host::ADMIN_PORT)).is_ok() {
+            if std::net::TcpStream::connect(("127.0.0.1", host::admin_port())).is_ok() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));

@@ -109,6 +109,17 @@ Spuštění hry jedním kliknutím (**„Spustit hru“ dá do hry všechny onli
 
 **Síť (zhoršená):** 30 nativních klientů, 2 % ztrát a zpoždění 60 ± 15 ms: všichni připojeni, 0 odpojení, ale připojení trvalo median 18 s (max 103 s). 5 % ztrát a 120 ± 30 ms: za 5 minut bylo online 26 z 30, median připojení 41 s; nikdo se neodpojil. Prohlížečové klienty (WebSocket přes TCP) jsem takto netestoval. Server při zhoršené síti běžel stejně (p95 kroku 150 ms).
 
+## 3f. Verze 1.4.0: živé ovládání, výběr předmětů, výkon (provedeno, naměřeno)
+
+Tři paralelní implementace (Lua, Rust, UI) podle společné smlouvy, nezávislá revize konzistence vrstev a end-to-end test sestaveného balíčku (headless, izolovaná kopie, 6 nativních klientů v Dockeru).
+
+- **Příkazy s potvrzením**: každý příkaz vrací `{ok,msg}` (soubor `kc/cmd_result.json`). Docker test `tests/docker/cmd_test.sh`: **57 z 57 kontrol** (give_item, clear_inv, heal, tp_to, bring, gamemode, set_rule za běhu, weather, freeze, kit_delete, game_cfg_live, pauza, round_skip/restart, player_add/remove/revive, team_move). Katalog `items.json`: 1454 položek, všechny s ikonou.
+- **E2E na sestaveném balíčku**: API, export s jednorázovým tokenem, záloha a obnova, ochrana adminu (403 při špatném Host/Origin), ikony bez průchodu adresáři, ETag mapy (304). Šest klientů: give_item jednomu/více/všem ověřen v databázi hráčů, hra i s týmy 3:3.
+- **Nalezeno E2E testem a opraveno**: v novém světě s oceánem kolem počátku se nenašel bezpečný spawn a návrat na spawn zabíjel hráče (pozice uvnitř skály). Opraveno (širší hledání, pozdní opakování, bezpečný povrch pod spawnem). **Oprava je ověřena jen regresním testem (se světem, kde spawn existuje); scénář s oceánem jsem po opravě znovu nespouštěl.**
+- **Revize nalezla a opravila**: kolize ID výbavy a ID příkazu, chybějící zóna miniher na mapě, nefunkční přepínač „PvP i ve světě“, žák s přezdívkou `all` mohl způsobit akci nad všemi, zastaralé hodnoty pravidel po reloadu, štít jako brnění, limit zahozených předmětů.
+- **Paměť (naměřeno)**: hostitelská aplikace 22 MB v klidu, 31–36 MB pod zátěží 60 klientů API (5 900 req/s, 0 chyb); `luanti.exe` ~415–440 MB se 6 hráči; Docker server se 60 simulovanými hráči `--memory=2g`: medián 1,08 GB, špička 1,21 GB, p95 kroku 128 ms (activity) a 204 ms (hra), špičky kroku do 1,7 s. Admin stránka: JS heap 3 až 5 MB (60 hráčů, 1500 předmětů, 3000 dlaždic mapy).
+- **Neověřeno**: 60 skutečných prohlížečových klientů, součet RAM celého stacku včetně okna WebView2 (odhad 150–300 MB navíc), reálný HP Pro Mini, hra při 60 simulovaných hráčích (v testu 60 botů se výsledek hry nezapsal; ověřeno jen se 4–6 hráči), počet připojených při 60 botech kolísal 20–58 (příčina pravděpodobně v klientském kontejneru). Profil „p60“ je zapsán v konfiguraci, hodnoty jsou odhad.
+
 ## 4. Bezpečnostní kontrola zvenčí (provedeno, `tests/security_test.sh`)
 
 ```

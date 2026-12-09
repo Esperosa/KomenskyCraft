@@ -1,4 +1,4 @@
-<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>KomenskyCraft</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kc.css">
 <style>
 .hero{padding:clamp(20px,5vw,48px) 0 clamp(8px,2vw,20px)}
 .hero p{max-width:60ch}
@@ -6,7 +6,7 @@
 @media (max-width:860px){.layout{grid-template-columns:1fr}}
 .join{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
 .join .btn{width:100%}
-#mini{height:clamp(200px,32vw,300px);border-radius:var(--rad-s);border:1px solid var(--line)}
+#mini{height:clamp(200px,32vw,300px);border-radius:var(--rad-s);border:1px solid var(--line);touch-action:pan-y}
 .pl{display:flex;gap:6px;flex-wrap:wrap}
 .qr{display:flex;gap:14px;align-items:center}.qr img{background:#fff;border-radius:var(--rad-s);padding:6px;width:120px;height:120px;flex:none}
 .banner{background:var(--chip-warn);color:var(--warn);border:1px solid var(--warn);border-radius:var(--rad-s);padding:10px 14px;margin-bottom:var(--gap)}
@@ -30,7 +30,7 @@
    </form>
    <details><summary>První připojení z tohoto zařízení?</summary><p class="small">Hra se při prvním vstupu stáhne (asi 100 MB), proto nech stránku otevřenou a nepřipojujte se všichni úplně současně. Prohlížeč musí důvěřovat certifikátu školního serveru – postup je v <a href="/help">nápovědě</a>.</p></details>
   </section>
-  <section class="card"><h2 data-i="map">Živá mapa</h2><canvas id="mini" aria-label="Náhled mapy"></canvas><p style="margin-bottom:0"><a href="/map">Otevřít celou mapu →</a></p></section>
+  <section class="card"><h2 data-i="map">Živá mapa</h2><canvas id="mini" aria-label="Náhled mapy. Pro přiblížení drž Ctrl a otoč kolečkem; celá mapa je na odkazu pod ní."></canvas><p style="margin-bottom:0"><a href="/map">Otevřít celou mapu →</a></p></section>
  </div>
  <div class="stack">
   <section class="card"><h2 data-i="news">Oznámení</h2><p id="ann" class="mut">—</p><h3 data-i="latest">Právě hrají</h3><div class="pl" id="pl"></div></section>
@@ -43,20 +43,20 @@
 <script src="/kc.js"></script><script src="/lang.js"></script><script src="/map.js"></script><script>
 topbar('/');applyI18n();
 if(!window.crossOriginIsolated)$('#iso').hidden=false;
-$('#nick').value=localStorage.getItem('kc_nick')||'';
-const lm=new LiveMap($('#mini'),{});let S={};
+$('#nick').value=lsGet('kc_nick','');
+const lm=new LiveMap($('#mini'),{wheelCtrl:true,arrows:false});let S={};
 function link(n){const ip=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)?location.hostname:(S.ip||location.hostname);
  return `/play/?go&name=${encodeURIComponent(n)}&address=${ip}&port=${S.game_port||30000}`}
 $('#f').onsubmit=e=>{e.preventDefault();const n=($('#nick').value||'').trim(),pw=$('#pw').value;const er=$('#e');er.textContent='';
  if(!/^[A-Za-z0-9_]{1,20}$/.test(n)){er.textContent='Přezdívka: 1 až 20 znaků, jen písmena bez diakritiky, číslice a _ (bez mezer a pomlček).';$('#nick').focus();return}
  if(pw.length<4){er.textContent=t('pwshort');$('#pw').focus();return}
- localStorage.setItem('kc_nick',n);try{sessionStorage.setItem('kc_pw',pw)}catch(x){}location.href=link(n)};
+ lsSet('kc_nick',n);try{sessionStorage.setItem('kc_pw',pw)}catch(x){}location.href=link(n)};
 async function tick(){try{S=await jget('/api/status');$('#nm').textContent=S.name;$('#motd').textContent=S.motd;document.title=S.name;
  $('#st').textContent=S.running?'● '+t('online'):'○ '+t('offline');$('#st').className='chip '+(S.running?'ok':'bad');$('#cnt').textContent=`${S.online||0} / ${S.max}`;
  $('#go').disabled=!S.running;
  $('#ann').textContent=S.announcement||'Žádné oznámení.';$('#pl').innerHTML=(S.players||[]).map(p=>`<span class="chip">${esc(p.name)}</span>`).join('')||'<span class="mut small">Nikdo právě nehraje.</span>';
   if(S.code_required){const c=$('#code');c.hidden=false;c.textContent=t('codeneeded')}
- const st=await jget('/api/stats');lm.setPlayers(st.players,st.spawn);
+ const st=await jget('/api/stats');if(lm.liveFails>=3)lm.setPlayers(st.players,st.spawn);else if(st.spawn)lm.spawn=st.spawn;lm.setZone(st.zone);
  const g=st.game||{},STN={idle:'čeká se na hru',countdown:'odpočet',running:'hra běží',roundend:'konec kola',finished:'konec hry'};
  let gh=`<div class="row"><span class="chip ${g.state==='running'?'warn':''}">${STN[g.state]||'—'}</span>${g.arena_name?`<span class="chip">${esc(g.arena_name)}</span>`:''}${g.mode==='teams'?'<span class="chip">týmy</span>':''}</div>`;
  if(g.state==='running'||g.state==='countdown'||g.state==='roundend'){gh+=`<p>Kolo ${g.round}/${g.rounds} · živí <b>${(g.alive||[]).length}</b>${g.border_r?` · hranice ${g.border_r} m`:''}</p>`;
@@ -66,6 +66,6 @@ async function tick(){try{S=await jget('/api/status');$('#nm').textContent=S.nam
  $('#game').innerHTML=gh;
  $('#lb').innerHTML=(st.pvp_board||[]).slice(0,8).map((b,i)=>`<tr><td>${i+1}</td><td>${esc(b.name)}</td><td class="n">${b.wins}</td><td class="n">${b.kills}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Zatím se nehrálo.</td></tr>';
  $('#mini-qr').src='/api/qr?text='+encodeURIComponent(location.origin+'/');}catch(e){}}
-tick();setInterval(tick,5000);lm.loadTiles();setInterval(()=>lm.loadTiles(),20000);
+poll(tick,5000);lm.start({tiles:30000,live:3000,fallback:()=>jget('/api/stats')});
 document.addEventListener('kc-lang',tick);
 </script></body></html>

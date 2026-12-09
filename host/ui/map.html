@@ -1,23 +1,43 @@
-<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Živá mapa – KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Živá mapa – KomenskyCraft</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kc.css">
 <style>
 body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
-.bar2{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:8px var(--pad);border-bottom:1px solid var(--line);background:var(--panel)}
+.bar2{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:8px var(--pad);border-bottom:1px solid var(--line);background:var(--panel)}
 .bar2 h1{font-size:1.1rem;margin:0}
-main{flex:1;display:flex;min-height:0}
-.mapwrap{flex:1;position:relative;min-width:0}#m{width:100%;height:100%;touch-action:none;cursor:grab;background:var(--panel2)}
-.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}.zoom button{width:44px;padding:0;font-size:1.3rem}
+.tools2{display:flex;gap:6px;flex-wrap:wrap}.tools2 button{padding:0 12px;min-height:44px}
+main{flex:1;display:flex;min-height:0;position:relative}
+.mapwrap{flex:1;position:relative;min-width:0}#m{width:100%;height:100%;touch-action:none;cursor:grab;background:var(--panel2)}#m:focus-visible{outline-offset:-3px}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}.zoom button{width:44px;padding:0;font-size:1.3rem;box-shadow:var(--shadow)}
 aside{width:290px;overflow:auto;padding:var(--pad);border-left:1px solid var(--line);background:var(--panel);flex:none}
-.pl div{padding:6px 0;border-bottom:1px solid var(--line)}
-@media (max-width:760px){main{flex-direction:column}aside{width:auto;max-height:34vh;border-left:0;border-top:1px solid var(--line)}}
+.pl{display:flex;flex-direction:column;gap:4px}
+.pl button{justify-content:flex-start;width:100%;font-weight:500;padding:0 10px;gap:10px;text-align:left}.pl button[aria-pressed=true]{border-color:var(--acc);background:var(--chip);font-weight:700}
+.dot{width:26px;height:26px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+.pl .co{margin-left:auto;font-size:.78rem;color:var(--mut);font-weight:400;font-variant-numeric:tabular-nums}
+#tg{display:none}
+@media (max-width:760px){.tools2{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:2px}.tools2 button{flex:none}.bar2 .sp{display:none}main{flex-direction:column}#tg{display:inline-flex}aside{width:auto;max-height:38vh;border-left:0;border-top:1px solid var(--line)}aside.col{display:none}}
 </style></head>
 <body><header id="top"></header>
-<div class="bar2"><h1 data-i="map">Živá mapa</h1><span class="chip" id="info"></span><span class="chip warn" id="zone" hidden>Hráči jsou v lobby/minihře – sleduj <a href="/display?mode=game">herní přehled</a></span><span class="sp"></span><label class="chk" style="margin:0"><input type="checkbox" id="lay-pl" checked> <span data-i="players">Hráči</span></label></div>
-<main><div class="mapwrap"><canvas id="m" aria-label="Mapa světa"></canvas><div class="zoom"><button id="zi" aria-label="Přiblížit">+</button><button id="zo" aria-label="Oddálit">−</button></div></div>
-<aside><h3 data-i="players">Hráči</h3><div id="pl" class="small pl"></div><h3 style="margin-top:14px" data-i="legend">Legenda</h3><p class="small mut" data-i="maplegend"></p></aside></main>
+<div class="bar2"><h1 data-i="map">Živá mapa</h1><span class="chip" id="info" role="status"></span><span class="chip warn" id="zone" hidden><span id="zt"></span> <a href="/display?mode=game">Herní přehled</a></span><span class="sp"></span>
+<div class="tools2" role="toolbar" aria-label="Pohled mapy"><button id="b-sp" type="button">Spawn</button><button id="b-all" type="button">Všichni</button><button id="b-zn" type="button" hidden>Zóna</button><button id="b-ct" type="button">Vycentrovat</button><button id="tg" type="button" aria-expanded="true" aria-controls="side">Hráči</button></div>
+<label class="chk" style="margin:0"><input type="checkbox" id="lay-pl" checked> <span data-i="players">Hráči</span></label></div>
+<main><div class="mapwrap"><canvas id="m"></canvas><div class="zoom"><button id="zi" type="button" aria-label="Přiblížit">+</button><button id="zo" type="button" aria-label="Oddálit">−</button></div></div>
+<aside id="side"><h3 data-i="players">Hráči</h3><div id="pl" class="pl small"></div><h3 style="margin-top:14px" data-i="legend">Legenda</h3><p class="small mut" data-i="maplegend"></p><p class="small mut">Klávesy (mapa vybraná): šipky = posun, + / − = zoom, Home = vycentrovat, mezerník = další hráč. Kliknutí na hráče ho vycentruje a sleduje; tažení sledování vypne.</p></aside></main>
 <script src="/kc.js"></script><script src="/lang.js"></script><script src="/map.js"></script><script>
-topbar('/map');applyI18n();const lm=new LiveMap($('#m'),{});let n=0;
-$('#zi').onclick=()=>lm.zoomBy&&lm.zoomBy(1.4);$('#zo').onclick=()=>lm.zoomBy&&lm.zoomBy(1/1.4);
-async function tick(){try{const s=await jget('/api/stats');const pl=$('#lay-pl').checked?s.players:[];lm.setPlayers(pl,s.spawn);$('#pl').innerHTML=(s.players||[]).map(p=>`<div><b>${esc(p.name)}</b> <span class="mut">${p.x}, ${p.y}, ${p.z}</span></div>`).join('')||'<span class="mut">Nikdo nehraje.</span>';$('#info').textContent=`${s.online||0} online`;const inz=(s.players||[]).filter(p=>p.x>=1400&&p.z>=1400);$('#zone').hidden=!inz.length;const out=(s.players||[]).filter(p=>!(p.x>=1400&&p.z>=1400));if(out.length&&!lm.tiles.size&&!lm._c){lm._c=1;lm.centerOn(out.reduce((a,p)=>a+p.x,0)/out.length,out.reduce((a,p)=>a+p.z,0)/out.length)}}catch(e){}
- if(n++%3===0)await lm.loadTiles()}
-tick();setInterval(tick,4000);
+topbar('/map');applyI18n();
+const lm=new LiveMap($('#m'),{onfollow:()=>{sig='';list()},onplayers:ps=>{PS=ps;list()}});let PS=[],sig='',zoneSeen=false;
+$('#zi').onclick=()=>lm.zoomBy(1.4);$('#zo').onclick=()=>lm.zoomBy(1/1.4);
+$('#b-sp').onclick=()=>{lm.unfollow();if(lm.spawn)lm.centerOn(lm.spawn.x,lm.spawn.z,Math.max(lm.view.s,2))};
+$('#b-all').onclick=()=>lm.fitPlayers();$('#b-zn').onclick=()=>lm.fitZone();$('#b-ct').onclick=()=>{lm.unfollow();lm.fitAll()};
+$('#tg').onclick=()=>{const a=$('#side'),c=a.classList.toggle('col');$('#tg').setAttribute('aria-expanded',String(!c));setTimeout(()=>lm.resize(),0)};
+if(matchMedia('(max-width:760px)').matches){$('#side').classList.add('col');$('#tg').setAttribute('aria-expanded','false')}
+$('#lay-pl').onchange=()=>{lm.opt.hidePl=!$('#lay-pl').checked;lm.players=$('#lay-pl').checked?PS:[];lm.req()};
+const col=p=>TEAM_COL[p.team]||'#6b7c8a';
+function list(){const vis=$('#lay-pl').checked?PS:[];lm.players=vis;const s=PS.map(p=>p.name+'|'+(p.team||'')+'|'+(p.zone?1:0)+'|'+(lm.followName===p.name?1:0)).join(',');
+ if(s!==sig){sig=s;const f=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.n:null;
+  $('#pl').innerHTML=PS.map(p=>`<button type="button" data-n="${esc(p.name)}" aria-pressed="${lm.followName===p.name}" ${p.x==null?'disabled':''}><span class="dot" style="background:${col(p)}" aria-hidden="true">${esc((p.name[0]||'?').toUpperCase())}</span><span>${esc(p.name)}${p.zone?' <span class="chip warn" style="min-height:20px;padding:0 8px">minihra</span>':''}</span><span class="co" data-c="${esc(p.name)}"></span></button>`).join('')||'<span class="mut">Nikdo nehraje.</span>';
+  if(f){const b=$(`#pl button[data-n="${CSS.escape(f)}"]`);if(b)b.focus()}}
+ PS.forEach(p=>{const e=$(`[data-c="${CSS.escape(p.name)}"]`);if(e)e.textContent=p.x==null?'':`${Math.round(p.x)}, ${Math.round(p.z)}`});
+ $('#info').textContent=`${PS.length} online`;const nz=PS.filter(p=>p.zone).length;$('#zone').hidden=!nz;$('#zt').textContent=nz?`${nz} ${nz===1?'hráč je':'hráčů je'} v minihře (zóna).`:''}
+$('#pl').addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(!b)return;if(lm.followName===b.dataset.n)lm.unfollow();else lm.follow(b.dataset.n);sig='';list()});
+async function meta(){try{const s=await jget('/api/stats');if(s.spawn)lm.spawn=s.spawn;lm.setZone(s.zone);$('#b-zn').hidden=!s.zone;if(!PS.length&&lm.liveFails>=3){PS=s.players||[];list()}lm.req()}catch(e){}}
+lm.start({tiles:15000,live:1500,fallback:()=>jget('/api/stats')});poll(meta,5000);
 </script></body></html>

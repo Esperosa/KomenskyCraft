@@ -7,6 +7,44 @@ local G = {}
 local CMD = {}
 kc_games = G
 
+-- ------------------------------------------------------------------ ochrana před chybami (nic nesmí shodit hru žákům)
+local err_t = {}
+local function logerr(tag, e)
+  local t = os.time()
+  if (err_t[tag] or 0) + 5 > t then return end
+  err_t[tag] = t
+  core.log("error", "[kc_games] " .. tostring(tag) .. ": " .. tostring(e))
+end
+local function guard(tag, f)
+  return function(...)
+    local args, n = {...}, select("#", ...)
+    local r1, r2
+    local ok, e = xpcall(function() r1, r2 = f(unpack(args, 1, n)) end, function(m) return debug.traceback(tostring(m), 2) end)
+    if not ok then logerr(tag, e); return nil end
+    return r1, r2
+  end
+end
+local function reg(name, f, ...)
+  local g
+  if name == "register_on_player_hpchange" then
+    g = function(p, hc, reason)
+      local ok, r = pcall(f, p, hc, reason)
+      if ok and type(r) == "number" then return r end
+      if not ok then logerr(name, r) end
+      return hc
+    end
+  else
+    g = guard(name, f)
+  end
+  return core[name](g, ...)
+end
+local function after(t, f, ...)
+  local args, n = {...}, select("#", ...)
+  return core.after(t, guard("after", function() return f(unpack(args, 1, n)) end))
+end
+local manual_frozen = {}
+local function tobool(v) return v == true or v == "true" or v == 1 or v == "1" or v == "on" end
+
 local function jread(path, default)
   local f = io.open(path, "r")
   if not f then return default end
@@ -152,10 +190,12 @@ local MAPS = {
   fort = {name = "Pevnost týmů", desc = "Dvě pevnosti, plocha mezi nimi a hranice", radius = 52, void_y = ZONE.y - 25},
 }
 local built = {}
-local building = false
+local state = "idle"        -- idle | countdown | running | roundend | finished
 
 local function in_zone(pos) return pos.x >= ZONE.x - 100 and pos.z >= ZONE.z - 100 and pos.x <= ZONE.x + 800 and pos.z <= ZONE.z + 300 end
 G.in_zone = in_zone
+function G.zone_rect() return {x1 = ZONE.x - 100, z1 = ZONE.z - 100, x2 = ZONE.x + 800, z2 = ZONE.z + 300} end
+local function in_lobby(pos) return math.abs(pos.x - LOBBY.x) <= 26 and math.abs(pos.z - LOBBY.z) <= 26 and pos.y >= LOBBY.y - 6 and pos.y <= LOBBY.y + 16 end
 
 local function place_loot_chest(pos, kind)
   local ch = node("mcl_chests:chest_small", "mcl_chests:chest")
@@ -178,7 +218,7 @@ end
 local last_built = true
 local function wait_built(cb, tries)
   tries = tries or 0
-  if last_built or tries > 100 then cb() else core.after(0.3, function() wait_built(cb, tries + 1) end) end
+  if last_built or tries > 100 then cb() else after(0.3, function() wait_built(cb, tries + 1) end) end
 end
 local function with_area(c, rx, rz, y0, y1, fn)
   last_built = false
@@ -376,18 +416,41 @@ local function build_fort(done)
 end
 
 local BUILDERS = {arena = build_arena, sky = build_sky, fort = build_fort}
+-- fronta stavebních úloh: vždy běží jen jedna (lobby i mapy), s hlídačem proti zaseknutí
+local jobs, job_running = {}, false
+local function run_jobs()
+  if job_running then return end
+  local j = table.remove(jobs, 1)
+  if not j then return end
+  job_running = true
+  local finished = false
+  local function fin()
+    if finished then return end
+    finished = true; job_running = false
+    collectgarbage() -- uvolní VoxelManip data po stavbě
+    if j.done then local ok, e = pcall(j.done); if not ok then logerr("build_done", e) end end
+    run_jobs()
+  end
+  after(120, fin)
+  local ok, e = pcall(j.fn, fin)
+  if not ok then logerr("build", e); fin() end
+end
+local function enqueue_job(fn, done) jobs[#jobs + 1] = {fn = fn, done = done}; run_jobs() end
 local function build_map(id, done)
-  if building then core.after(3, function() build_map(id, done) end) return end
-  building = true
-  BUILDERS[id](function() building = false; built[id] = true; if done then done() end end)
+  enqueue_job(BUILDERS[id], function() built[id] = true; if done then done() end end)
 end
 function G.build_all()
-  build_lobby(function()
-    build_map("arena", function() build_map("sky", function() build_map("fort", function()
-      S:set_string("maps_built", "1")
-      say_all(gmsg("Mapy a lobby jsou připraveny."))
-    end) end) end)
+  if state ~= "idle" then return false end
+  enqueue_job(build_lobby)
+  build_map("arena")
+  build_map("sky")
+  build_map("fort")
+  enqueue_job(function(fin)
+    S:set_string("maps_built", "1")
+    say_all(gmsg("Mapy a lobby jsou připraveny."))
+    fin()
   end)
+  return true
 end
 
 -- ------------------------------------------------------------------ spawn body
@@ -417,7 +480,6 @@ local function spawn_points(arena, mode, nteams)
 end
 
 -- ------------------------------------------------------------------ hra
-local state = "idle"        -- idle | countdown | running | roundend | finished
 local queue = {}            -- jméno -> true (v lobby čekají na hru)
 local P = {}                -- jméno -> {team=index, alive, kills, deaths, inplay}
 local saved_inv = {}        -- jméno -> uložený inventář a stav před hrou (ukládá se na disk, přežije restart)
@@ -445,6 +507,10 @@ local ghosts = {}           -- jméno -> {privs=..., attached=...}
 local test_hooks = {}
 
 local function now() return core.get_gametime() end
+local function round_elapsed()
+  local ref = game.paused and (game.pause_t0 or now()) or now()
+  return ref - (game.round_t0 or ref) - (game.paused_total or 0)
+end
 local function is_staff(n)
   return core.check_player_privs(n, {server = true}) or core.check_player_privs(n, {kick = true}) or core.check_player_privs(n, {ban = true})
 end
@@ -475,7 +541,7 @@ local function flash(p, text, secs)
   if flash_ids[n] then p:hud_remove(flash_ids[n]) end
   local id = p:hud_add({type = "text", position = {x = 0.5, y = 0.3}, text = text, number = 0xFFD23F, alignment = {x = 0, y = 0}, z_index = 101, size = {x = 4, y = 4}})
   flash_ids[n] = id
-  core.after(secs or 2.5, function()
+  after(secs or 2.5, function()
     local pp = core.get_player_by_name(n)
     if pp and flash_ids[n] == id then pp:hud_remove(id); flash_ids[n] = nil end
   end)
@@ -488,9 +554,21 @@ local function flash_all(text, secs, only_play)
 end
 
 -- inventář a stav
+local function get_gm(p)
+  if mcl_gamemode and mcl_gamemode.get_gamemode then
+    local ok, g = pcall(mcl_gamemode.get_gamemode, p)
+    if ok then return g end
+  end
+end
+local function set_gm(p, g)
+  if g and mcl_gamemode and mcl_gamemode.set_gamemode then pcall(mcl_gamemode.set_gamemode, p, g) end
+end
+local function force_survival(p)
+  if get_gm(p) ~= "survival" then set_gm(p, "survival") end
+end
 local function save_state(p)
   local n = p:get_player_name()
-  if saved_inv[n] then return end
+  if saved_inv[n] then force_survival(p); return end
   local inv = p:get_inventory()
   local lists = {}
   for lname, list in pairs(inv:get_lists()) do
@@ -500,19 +578,21 @@ local function save_state(p)
       lists[lname] = t
     end
   end
-  saved_inv[n] = {lists = lists, pos = p:get_pos(), hp = p:get_hp()}
+  saved_inv[n] = {lists = lists, pos = p:get_pos(), hp = p:get_hp(), gm = get_gm(p)}
   persist()
+  force_survival(p)
 end
 local function restore_state(p)
   local n = p:get_player_name()
   local s = saved_inv[n]
   if not s then return end
   local inv = p:get_inventory()
-  for lname, t in pairs(s.lists) do
+  for lname, t in pairs(s.lists or {}) do
     for i = 1, inv:get_size(lname) do inv:set_stack(lname, i, ItemStack(t[i] or "")) end
   end
   if mcl_armor and mcl_armor.update then pcall(mcl_armor.update, p) end
-  p:set_hp(math.max(1, s.hp))
+  p:set_hp(math.max(1, s.hp or 20))
+  if s.gm then set_gm(p, s.gm) end
   saved_inv[n] = nil
   persist()
 end
@@ -534,10 +614,15 @@ end
 local function ghost_on(p, keep_attach)
   local n = p:get_player_name()
   if not ghosts[n] then
+    local orig = ghosts_persist[n]
+    if not orig then
+      local pr = core.get_player_privs(n)
+      orig = {fly = pr.fly, noclip = pr.noclip, fast = pr.fast, interact = pr.interact}
+      ghosts_persist[n] = orig
+      persist()
+    end
+    ghosts[n] = orig
     local pr = core.get_player_privs(n)
-    ghosts[n] = {fly = pr.fly, noclip = pr.noclip, fast = pr.fast, interact = pr.interact}
-    ghosts_persist[n] = ghosts[n]
-    persist()
     pr.fly = true; pr.noclip = true; pr.fast = true; pr.interact = nil
     core.set_player_privs(n, pr)
     if playerphysics then playerphysics.add_physics_factor(p, "gravity", "kc_ghost", 0) end
@@ -574,33 +659,55 @@ end
 
 -- Poškození: PvP jen mezi soupeři ve hře; v lobby nic; v survivalu podle nastavení.
 local function is_player_obj(o) return o and o.is_player and o:is_player() end
+local function damage_rule(obj, damage, reason)
+  if not is_player_obj(obj) then return damage end
+  local vn = obj:get_player_name()
+  local pos = obj:get_pos()
+  local vp = P[vn]
+  if ghosts[vn] then return 0 end
+  if game.paused and vp and vp.inplay then return 0 end
+  if in_zone(pos) and not (vp and vp.inplay and state == "running") then return 0 end
+  if state == "countdown" and vp and vp.inplay then return 0 end
+  if state == "roundend" and vp and vp.inplay then return 0 end
+  local src = reason and reason.source
+  if is_player_obj(src) then
+    local an = src:get_player_name()
+    if an ~= vn then
+      local a, v = P[an], P[vn]
+      if a and a.inplay and a.alive and v and v.inplay and v.alive and state == "running" then
+        if game.mode == "teams" and a.team == v.team and not cfg.friendly_fire then return 0 end
+        last_hit[vn] = {name = an, t = now()}
+        return damage
+      end
+      if (a and a.inplay or false) ~= (v and v.inplay or false) then return 0 end
+      if not cfg.survival_pvp then return 0 end
+      local ta, tv = team_of[an], team_of[vn]
+      if ta and ta == tv and not cfg.friendly_fire then return 0 end
+    end
+  end
+  return damage
+end
 if core.global_exists("mcl_damage") then
   mcl_damage.register_modifier(function(obj, damage, reason)
-    if not is_player_obj(obj) then return end
-    local vn = obj:get_player_name()
-    local pos = obj:get_pos()
-    if ghosts[vn] then return 0 end
-    if in_zone(pos) and not (P[vn] and P[vn].inplay and state == "running") then return 0 end
-    if state == "countdown" and P[vn] and P[vn].inplay then return 0 end
-    if state == "roundend" and P[vn] and P[vn].inplay then return 0 end
-    local src = reason and reason.source
-    if is_player_obj(src) then
-      local an = src:get_player_name()
-      if an ~= vn then
-        local a, v = P[an], P[vn]
-        if a and a.inplay and a.alive and v and v.inplay and v.alive and state == "running" then
-          if game.mode == "teams" and a.team == v.team and not cfg.friendly_fire then return 0 end
-          last_hit[vn] = {name = an, t = now()}
-          return damage
-        end
-        if (a and a.inplay or false) ~= (v and v.inplay or false) then return 0 end
-        if not cfg.survival_pvp then return 0 end
-        local ta, tv = team_of[an], team_of[vn]
-        if ta and ta == tv and not cfg.friendly_fire then return 0 end
-      end
-    end
+    local ok, r = pcall(damage_rule, obj, damage, reason)
+    if ok and type(r) == "number" then return r end
+    if not ok then logerr("damage_modifier", r) end
     return damage
   end, 1000)
+end
+
+-- Ochrana lobby a arény: mimo běžící kolo se v zóně nesmí kopat ani stavět (výjimka: učitel s právem server).
+local orig_is_protected = core.is_protected
+core.is_protected = function(pos, name)
+  local ok, res = pcall(function()
+    if pos and in_zone(pos) then
+      if name and name ~= "" and core.check_player_privs(name, {server = true}) then return false end
+      if in_lobby(pos) or state ~= "running" then return true end
+    end
+    return false
+  end)
+  if ok and res then return true end
+  return orig_is_protected(pos, name)
 end
 
 -- ------------------------------------------------------------------ čtení stavu pro web
@@ -629,38 +736,52 @@ local function status_table()
     for _, n in ipairs(members) do if P[n].alive then alive = alive + 1 end end
     teams[#teams + 1] = {id = def.id, name = def.name, color = def.color, members = members, alive = alive, score = game.team_scores[i] or 0}
   end
-  local info = MAPS[cfg.arena]
-  local c = ARENA_C[cfg.arena]
+  local ar = (state ~= "idle" and game.arena) or cfg.arena
+  local info = MAPS[ar]
+  local c = ARENA_C[ar]
   local tl = 0
-  if state == "running" then tl = math.max(0, cfg.round_time - (now() - game.round_t0)) end
+  if state == "running" then tl = math.max(0, cfg.round_time - round_elapsed()) end
   local sorted_scores = {}
   for n, v in pairs(game.scores) do sorted_scores[#sorted_scores + 1] = {name = n, wins = v} end
   table.sort(sorted_scores, function(a, b) return a.wins > b.wins end)
   local team_defs = {}
   for _, t in ipairs(TEAMS) do team_defs[#team_defs + 1] = {id = t.id, name = t.name, color = t.color} end
   local team_list = {}
-  for n, t in pairs(team_of) do team_list[#team_list + 1] = {name = n, team = t} end
-  table.sort(team_list, function(a, b) return a.name < b.name end)
+  for n, t in pairs(team_of) do team_list[n] = t end
   return {
-    state = state, mode = cfg.mode, arena = cfg.arena, arena_name = info and info.name, kit = cfg.kit, kit_name = kits[cfg.kit] and kits[cfg.kit].name,
+    state = state, mode = cfg.mode, arena = ar, paused = game.paused and true or false, round_time = cfg.round_time, arena_name = info and info.name, kit = cfg.kit, kit_name = kits[cfg.kit] and kits[cfg.kit].name,
     round = game.round, rounds = game.rounds, time_left = math.floor(tl), countdown = math.max(0, math.ceil(game.countdown or 0)),
     border_r = math.floor(game.border_r or 0), border_r0 = info and info.radius or 0, center = {x = c and c.x or 0, z = c and c.z or 0},
     alive = alive_list(), players = pl, teams = teams, queue = q, board = board, winner = game.winner, last = game.last, scores = sorted_scores,
     cfg = cfg, maps = {arena = MAPS.arena.name, sky = MAPS.sky.name, fort = MAPS.fort.name}, maps_built = S:get_string("maps_built") == "1",
-    kits = (function() local t = {} for id, k in pairs(kits) do t[#t + 1] = {id = id, name = k.name, items = k.items, armor = k.armor} end table.sort(t, function(a, b) return a.id < b.id end) return t end)(),
+    kits = (function() local t = {} for id, k in pairs(kits) do t[#t + 1] = {id = id, name = k.name, items = k.items, armor = k.armor, custom = not DEFAULT_KITS[id]} end table.sort(t, function(a, b) return a.id < b.id end) return t end)(),
     team_defs = team_defs, team_assign = team_list,
   }
 end
-local function write_status()
-  local ok, t = pcall(status_table)
-  if ok then pcall(jwrite, wp .. "/kc/game.json", t) end
+-- game.json se zapisuje jen při změně a nejvýše jednou za 2 s
+local last_json, last_w, status_pending = "", -1e9, false
+local function write_status(force)
+  local t = core.get_us_time() / 1e6
+  if not force and t - last_w < 2 then status_pending = true; return end
+  status_pending = false
+  local ok, tb = pcall(status_table)
+  if not ok then logerr("status", tb); return end
+  local ok2, js = pcall(core.write_json, tb)
+  if not ok2 or not js then return end
+  last_w = t
+  if js == last_json then return end
+  last_json = js
+  pcall(core.safe_file_write, wp .. "/kc/game.json", js)
 end
+local function write_status_pending() if status_pending then write_status() end end
 function G.status() return status_table() end
 
 -- ------------------------------------------------------------------ průběh kola
+local function game_arena() return game.arena or cfg.arena end
 local function cleanup_items(arena)
-  local c = ARENA_C[arena]
-  local r = MAPS[arena].radius + 20
+  local c, m = ARENA_C[arena], MAPS[arena]
+  if not c or not m then return end
+  local r = m.radius + 20
   for _, o in ipairs(core.get_objects_inside_radius(c, r + 10)) do
     if not is_player_obj(o) then
       local le = o:get_luaentity()
@@ -669,15 +790,35 @@ local function cleanup_items(arena)
   end
 end
 
+-- jména, kterých se týká úklid na konci hry: ve hře nebo s uloženým stavem
+local function active_names()
+  local t = {}
+  for n, d in pairs(P) do if d.inplay or saved_inv[n] then t[#t + 1] = n end end
+  table.sort(t)
+  return t
+end
+local function return_players(names)
+  for _, n in ipairs(names) do
+    local p = core.get_player_by_name(n)
+    if p then
+      frozen(p, false); ghost_off(p); hud_clear(p)
+      restore_state(p)
+      goto_lobby(p)
+      apply_nametag(p)
+      queue[n] = true
+    end
+  end
+end
+
 local function end_game(reason)
   state = "finished"
-  local names = {}
-  for n in pairs(P) do names[#names + 1] = n end
+  game.paused = false
+  local names = active_names()
   local winner_text
   if game.mode == "teams" then
     local best, bi, cnt = 0, nil, 0
     for i, sc in pairs(game.team_scores) do if sc > best then best, bi, cnt = sc, i, 1 elseif sc == best and sc > 0 then cnt = cnt + 1 end end
-    if bi and cnt == 1 then winner_text = TEAMS[game.teams[bi].tidx].name .. " tým" end
+    if bi and cnt == 1 and game.teams[bi] then winner_text = TEAMS[game.teams[bi].tidx].name .. " tým" end
   else
     local best, bn, cnt = 0, nil, 0
     for n, sc in pairs(game.scores) do if sc > best then best, bn, cnt = sc, n, 1 elseif sc == best and sc > 0 then cnt = cnt + 1 end end
@@ -685,42 +826,63 @@ local function end_game(reason)
   end
   game.winner = winner_text or "remíza"
   say_all(gmsg("Hra skončila. Vítěz: " .. core.colorize("#7ee787", game.winner) .. (reason and (" (" .. reason .. ")") or "")))
-  for _, n in ipairs(names) do
-    local d = P[n]
-    local e = lb_entry(n)
-    e.games = e.games + 1
-    e.kills = e.kills + (d.kills or 0)
-    e.deaths = e.deaths + (d.deaths or 0)
-    local won = (game.mode == "teams" and winner_text and team_obj(d.team) and (TEAMS[team_obj(d.team).tidx].name .. " tým") == winner_text) or (game.mode ~= "teams" and winner_text == n)
-    if won then e.wins = e.wins + 1 end
+  -- do žebříčku jen skuteční účastníci hry
+  for n, d in pairs(P) do
+    if d.participated then
+      local e = lb_entry(n)
+      e.games = e.games + 1
+      e.kills = e.kills + (d.kills or 0)
+      e.deaths = e.deaths + (d.deaths or 0)
+      local tobj = d.team and game.teams[d.team]
+      local won = (game.mode == "teams" and winner_text and tobj and (TEAMS[tobj.tidx].name .. " tým") == winner_text) or (game.mode ~= "teams" and winner_text == n)
+      if won then e.wins = e.wins + 1 end
+    end
   end
   lb_save()
   write_status()
-  local gid = game.id
-  core.after(6, function()
-    if game.id ~= gid then return end
-    for _, n in ipairs(names) do
-      local p = core.get_player_by_name(n)
-      if p then
-        frozen(p, false)
-        ghost_off(p)
-        hud_clear(p)
-        restore_state(p)
-        goto_lobby(p)
-        apply_nametag(p)
-        queue[n] = true
-      end
-    end
+  local gid, arena = game.id, game_arena()
+  after(6, function()
+    if game.id ~= gid or state ~= "finished" then return end
+    return_players(names)
     P = {}
-    cleanup_items(cfg.arena)
+    cleanup_items(arena)
     state = "idle"
     write_status()
-    if cfg.auto then core.after(20, function() if state == "idle" then G.start() end end) end
+  end)
+end
+
+local function finish_round(winner_name, winner_team, force_reason)
+  if state ~= "running" then return end
+  state = "roundend"
+  local label
+  if game.mode == "teams" then
+    if winner_team and game.teams[winner_team] then
+      game.team_scores[winner_team] = (game.team_scores[winner_team] or 0) + 1
+      label = TEAMS[game.teams[winner_team].tidx].name .. " tým"
+    else
+      label = "nikdo (remíza)"
+    end
+  else
+    if winner_name then game.scores[winner_name] = (game.scores[winner_name] or 0) + 1 end
+    label = winner_name or "nikdo (remíza)"
+  end
+  game.last = label
+  say_all(gmsg("Kolo " .. game.round .. "/" .. game.rounds .. " vyhrává " .. core.colorize("#7ee787", label) .. (force_reason and (" (" .. force_reason .. ")") or "")))
+  flash_all("Kolo vyhrává: " .. label, 4, true)
+  write_status()
+  local gid2 = game.id
+  after(6, function()
+    if state ~= "roundend" or game.id ~= gid2 then return end
+    local need = math.floor(game.rounds / 2) + 1
+    local best = 0
+    if game.mode == "teams" then for _, s in pairs(game.team_scores) do best = math.max(best, s) end
+    else for _, s in pairs(game.scores) do best = math.max(best, s) end end
+    if game.round >= game.rounds or best >= need then end_game() else G.start_round() end
   end)
 end
 
 local function check_round_end(force_reason)
-  if state ~= "running" then return end
+  if state ~= "running" or game.paused then return end
   local alive = alive_list()
   local winner_name, winner_team
   if game.mode == "teams" then
@@ -734,32 +896,7 @@ local function check_round_end(force_reason)
     if #alive > 1 and not force_reason then return end
     if #alive == 1 then winner_name = alive[1] end
   end
-  state = "roundend"
-  local label
-  if game.mode == "teams" then
-    if winner_team then
-      game.team_scores[winner_team] = (game.team_scores[winner_team] or 0) + 1
-      label = TEAMS[team_obj(winner_team).tidx].name .. " tým"
-    else
-      label = "nikdo (remíza)"
-    end
-  else
-    if winner_name then game.scores[winner_name] = (game.scores[winner_name] or 0) + 1 end
-    label = winner_name or "nikdo (remíza)"
-  end
-  game.last = label
-  say_all(gmsg("Kolo " .. game.round .. "/" .. game.rounds .. " vyhrává " .. core.colorize("#7ee787", label) .. (force_reason and (" (" .. force_reason .. ")") or "")))
-  flash_all("Kolo vyhrává: " .. label, 4, true)
-  write_status()
-  local gid2 = game.id
-  core.after(6, function()
-    if state ~= "roundend" or game.id ~= gid2 then return end
-    local need = math.floor(game.rounds / 2) + 1
-    local best = 0
-    if game.mode == "teams" then for _, s in pairs(game.team_scores) do best = math.max(best, s) end
-    else for _, s in pairs(game.scores) do best = math.max(best, s) end end
-    if game.round >= game.rounds or best >= need then end_game() else G.start_round() end
-  end)
+  finish_round(winner_name, winner_team, force_reason)
 end
 
 local function eliminate(name, reason)
@@ -775,53 +912,61 @@ local function eliminate(name, reason)
   end
   last_hit[name] = nil
   local msg = name .. (killer and (" byl poražen hráčem " .. killer) or (" vypadl" .. (reason and (" (" .. reason .. ")") or "")))
-  for _, n in ipairs(participants()) do say(n, gmsg(msg .. ". Zbývá " .. #alive_list() .. ".")) end
+  local left = #alive_list()
+  for _, n in ipairs(participants()) do say(n, gmsg(msg .. ". Zbývá " .. left .. ".")) end
   check_round_end()
   write_status()
 end
 G.eliminate = eliminate
 
--- Vyřazení hráče bez smrtelné obrazovky: místo smrti se z něj stane duch nad arénou.
+-- Vyřazení hráče bez smrtelné obrazovky: místo smrti se z něj stane duch nad arénou. Idempotentní.
 local function knock_out(name, reason)
   local p = core.get_player_by_name(name)
-  if not p then return end
+  local d = P[name]
+  if not p or not d or not d.alive or not d.inplay then return end
   eliminate(name, reason)
-  local c = ARENA_C[cfg.arena]
+  local c = ARENA_C[game_arena()]
+  if not c then return end
   ghost_on(p)
   p:set_hp(20)
   p:set_pos({x = c.x, y = c.y + 18, z = c.z})
   say(name, gmsg("Vypadl jsi. Jako duch můžeš sledovat ostatní: /spec (další hráč), /spec jméno."))
 end
 G.knock_out = knock_out
-core.register_on_player_hpchange(function(p, hp_change, reason)
+reg("register_on_player_hpchange", function(p, hp_change, reason)
   if hp_change >= 0 then return hp_change end
   local n = p:get_player_name()
   local d = P[n]
-  if d and d.inplay and d.alive and state == "running" and p:get_hp() + hp_change <= 0 then
-    core.after(0, function() knock_out(n, reason and reason.type) end)
+  local playing = d and d.inplay and state == "running"
+  if playing and game.paused then return 0 end
+  if not ghosts[n] and not playing and in_zone(p:get_pos()) then return 0 end -- lobby je bezpečné
+  if playing and d.alive and p:get_hp() + hp_change <= 0 then
+    after(0, knock_out, n, reason and reason.type)
     return 0
   end
   return hp_change
 end, true)
 
-core.register_on_dieplayer(function(p)
+reg("register_on_dieplayer", function(p)
   local n = p:get_player_name()
   if P[n] and P[n].inplay and state == "running" then eliminate(n) end
 end)
-core.register_on_respawnplayer(function(p)
+reg("register_on_respawnplayer", function(p)
   local n = p:get_player_name()
   if P[n] and P[n].inplay and not P[n].alive then
-    local c = ARENA_C[cfg.arena]
-    ghost_on(p)
-    p:set_pos({x = c.x, y = c.y + 18, z = c.z})
-    core.after(0.3, function()
-      local pp = core.get_player_by_name(n)
-      if pp then
-        pp:set_hp(20)
-        say(n, gmsg("Jsi duch. Sleduj hráče příkazem /spec (další hráč) nebo /spec jméno."))
-      end
-    end)
-    return true
+    local c = ARENA_C[game_arena()]
+    if c then
+      ghost_on(p)
+      p:set_pos({x = c.x, y = c.y + 18, z = c.z})
+      after(0.3, function()
+        local pp = core.get_player_by_name(n)
+        if pp then
+          pp:set_hp(20)
+          say(n, gmsg("Jsi duch. Sleduj hráče příkazem /spec (další hráč) nebo /spec jméno."))
+        end
+      end)
+      return true
+    end
   end
   if in_zone(p:get_pos()) and state ~= "running" then
     goto_lobby(p)
@@ -829,35 +974,62 @@ core.register_on_respawnplayer(function(p)
   end
 end)
 
+local function ingame_nametag(p, n, d)
+  local tdef = d.team and game.teams[d.team]
+  d.tidx = game.mode == "teams" and d.team or nil
+  if game.mode == "teams" and tdef then
+    local col = core.colorspec_to_table(TEAMS[tdef.tidx].color)
+    p:set_nametag_attributes({text = n, color = {a = 255, r = col.r, g = col.g, b = col.b}})
+  end
+end
+-- společná příprava hráče na kolo: výbava, hp, pozice, zmrazení
+local function prep_player(p, n, d, pos, freeze)
+  ghost_off(p)
+  d.alive = true
+  spec_detach(p)
+  clear_inventory(p)
+  give_kit(p, cfg.kit)
+  p:set_hp(20)
+  if mcl_hunger and mcl_hunger.set_hunger then pcall(mcl_hunger.set_hunger, p, 20) end
+  p:set_pos({x = pos.x, y = pos.y + 0.6, z = pos.z})
+  frozen(p, freeze and true or false)
+  ingame_nametag(p, n, d)
+end
+local function place_player(n, d, freeze)
+  local p = core.get_player_by_name(n)
+  if not p then return false end
+  local pts = spawn_points(game_arena(), game.mode, #game.teams)
+  local cands = {}
+  for _, pt in ipairs(pts) do if game.mode ~= "teams" or pt.team == d.team then cands[#cands + 1] = pt end end
+  if #cands == 0 then cands = pts end
+  local pt = cands[math.random(#cands)]
+  prep_player(p, n, d, pt.pos, freeze)
+  return true
+end
+
 function G.start_round()
+  if #participants() < 1 then G.stop("nikdo nehraje"); return end
   game.round = game.round + 1
   last_hit = {}
-  local arena = cfg.arena
+  game.paused = false; game.paused_total = 0; game.setup_done = false
+  local arena = game_arena()
+  local gid3 = game.id
   state = "countdown"
   game.countdown = (game.round == 1) and cfg.countdown or 6
   game.border_r = MAPS[arena].radius
   write_status()
   build_map(arena, function()
+    if game.id ~= gid3 or state ~= "countdown" then return end
     cleanup_items(arena)
-    local pts, c = spawn_points(arena, game.mode, #game.teams)
-    local names = {}
-    for n, d in pairs(P) do if d.inplay then names[#names + 1] = n end end
-    table.sort(names)
+    local pts = spawn_points(arena, game.mode, #game.teams)
+    local names = participants()
     local used = {}
     local kcount = 0
     for _, n in ipairs(names) do
       local p = core.get_player_by_name(n)
       local d = P[n]
-      if p then
+      if p and d then
         kcount = kcount + 1
-        ghost_off(p)
-        d.alive = true
-        spec_detach(p)
-        clear_inventory(p)
-        give_kit(p, cfg.kit)
-        p:set_hp(20)
-        if mcl_hunger and mcl_hunger.set_hunger then pcall(mcl_hunger.set_hunger, p, 20) end
-        -- spawn
         local choice
         for i, pt in ipairs(pts) do
           if not used[i] and ((game.mode ~= "teams") or pt.team == d.team) then choice = i; break end
@@ -865,25 +1037,19 @@ function G.start_round()
         if not choice then for i in ipairs(pts) do if not used[i] then choice = i; break end end end
         choice = choice or (((kcount - 1) % #pts) + 1)
         used[choice] = true
-        local pos = pts[choice].pos
-        p:set_pos({x = pos.x, y = pos.y + 0.6, z = pos.z})
-        frozen(p, true)
-        d.tidx = game.mode == "teams" and d.team or nil
-        if game.mode == "teams" and d.team then
-          local t = TEAMS[game.teams[d.team].tidx]
-          local col = core.colorspec_to_table(t.color)
-          p:set_nametag_attributes({text = n, color = {a = 255, r = col.r, g = col.g, b = col.b}})
-        end
+        prep_player(p, n, d, pts[choice].pos, true)
       end
     end
+    game.setup_done = true
+    if #participants() == 0 then G.stop("nikdo nehraje"); return end
     -- odpočet
-    local gid3 = game.id
     local function tick()
       if state ~= "countdown" or game.id ~= gid3 then return end
       game.countdown = game.countdown - 1
       if game.countdown <= 0 then
         state = "running"
         game.round_t0 = now()
+        game.paused_total = 0
         for _, n in ipairs(participants()) do
           local p = core.get_player_by_name(n)
           if p then frozen(p, false); flash(p, "BOJ!", 1.5) end
@@ -896,13 +1062,13 @@ function G.start_round()
         local p = core.get_player_by_name(n)
         if p then flash(p, tostring(math.ceil(game.countdown)), 0.9); hud_set(p, "Kolo " .. game.round .. "/" .. game.rounds .. " · start za " .. math.ceil(game.countdown)) end
       end
-      core.after(1, tick)
+      after(1, tick)
     end
     for _, n in ipairs(participants()) do
       local p = core.get_player_by_name(n)
       if p then flash(p, tostring(math.ceil(game.countdown)), 0.9) end
     end
-    core.after(1, tick)
+    after(1, tick)
   end)
 end
 
@@ -925,14 +1091,14 @@ function G.start(opts)
   local names = {}
   for n in pairs(queue) do if core.get_player_by_name(n) then names[#names + 1] = n end end
   table.sort(names)
-  if #names < cfg.min_players then
+  if #names < cfg.min_players or #names == 0 then
     say_all(gmsg("Nedostatek hráčů (" .. #names .. "/" .. cfg.min_players .. "). Připoj se příkazem /hry."))
     return false, "Málo hráčů"
   end
-  game = {id = (game.id or 0) + 1, round = 0, rounds = cfg.rounds, scores = {}, team_scores = {}, teams = {}, mode = cfg.mode, t0 = now(), round_t0 = now(), border_r = 0, winner = nil, last = nil, countdown = 0}
+  game = {id = (game.id or 0) + 1, arena = cfg.arena, round = 0, rounds = cfg.rounds, scores = {}, team_scores = {}, teams = {}, mode = cfg.mode,
+    t0 = now(), round_t0 = now(), paused = false, paused_total = 0, border_r = 0, winner = nil, last = nil, countdown = 0}
   P = {}
   local nt = make_teams(#names)
-  -- rozdělení do týmů: respektuje ruční přiřazení, zbytek vyvažuje
   local counts = {}
   for i = 1, nt do counts[i] = 0 end
   local pending = {}
@@ -941,7 +1107,7 @@ function G.start(opts)
     if nt > 0 and team_of[n] then
       for i = 1, nt do if TEAMS[i].id == team_of[n] then assigned = i end end
     end
-    if assigned then counts[assigned] = counts[assigned] + 1; P[n] = {team = assigned, inplay = true, alive = true, kills = 0, deaths = 0}
+    if assigned then counts[assigned] = counts[assigned] + 1; P[n] = {team = assigned, inplay = true, alive = true, kills = 0, deaths = 0, participated = true}
     else pending[#pending + 1] = n end
   end
   for i = #pending, 2, -1 do local j = math.random(i); pending[i], pending[j] = pending[j], pending[i] end
@@ -952,7 +1118,7 @@ function G.start(opts)
       for i = 1, nt do if not mn or counts[i] < mn then mn = counts[i]; ti = i end end
       counts[ti] = counts[ti] + 1
     end
-    P[n] = {team = ti, inplay = true, alive = true, kills = 0, deaths = 0}
+    P[n] = {team = ti, inplay = true, alive = true, kills = 0, deaths = 0, participated = true}
   end
   for _, n in ipairs(names) do
     local p = core.get_player_by_name(n)
@@ -964,20 +1130,20 @@ function G.start(opts)
 end
 
 function G.stop(reason)
-  if state == "idle" then return end
-  local names = {}
-  for n in pairs(P) do names[#names + 1] = n end
+  if state == "idle" then return false end
+  local names = active_names()
   state = "finished"
   game.winner = "zrušeno"
+  game.paused = false
+  game.id = (game.id or 0) + 1 -- zneplatní rozpracované odpočty a časovače
   say_all(gmsg("Hra byla ukončena" .. (reason and (": " .. reason) or ".")))
-  for _, n in ipairs(names) do
-    local p = core.get_player_by_name(n)
-    if p then frozen(p, false); ghost_off(p); hud_clear(p); restore_state(p); goto_lobby(p); apply_nametag(p); queue[n] = true end
-  end
+  return_players(names)
+  local arena = game_arena()
   P = {}
-  cleanup_items(cfg.arena)
+  cleanup_items(arena)
   state = "idle"
   write_status()
+  return true
 end
 
 -- ------------------------------------------------------------------ lobby / příkazy
@@ -988,7 +1154,7 @@ function G.join(name)
   if state == "running" or state == "countdown" or state == "roundend" then
     say(name, gmsg("Hra právě probíhá. Můžeš sledovat příkazem /spec."))
   end
-  if not saved_inv[name] then save_state(p) end
+  save_state(p) -- uloží původní stav a vynutí survival
   queue[name] = true
   goto_lobby(p)
   say(name, gmsg("Jsi v lobby. Čekáš na začátek hry (/hry)."))
@@ -1000,12 +1166,12 @@ function G.leave(name)
   local p = core.get_player_by_name(name)
   if P[name] and P[name].inplay and state ~= "idle" then
     eliminate(name, "odešel")
-    P[name].inplay = false
   end
+  P[name] = nil
   if p then
     ghost_off(p); frozen(p, false); hud_clear(p)
     if saved_inv[name] then restore_state(p) end
-    local target = (kc_survival_spawn and kc_survival_spawn()) or (mcl_spawn and mcl_spawn.get_world_spawn_pos and mcl_spawn.get_world_spawn_pos()) or {x = 0, y = 30, z = 0}
+    local target = (kc_spawn_or_safe and kc_spawn_or_safe()) or {x = 0, y = 30, z = 0}
     p:set_pos(target)
   end
   write_status()
@@ -1044,7 +1210,7 @@ core.register_chatcommand("hry", {
     return true
   end,
 })
-core.register_on_player_receive_fields(function(p, form, fields)
+reg("register_on_player_receive_fields", function(p, form, fields)
   if form ~= "kc_games:menu" then return end
   local n = p:get_player_name()
   if fields.join then G.join(n) elseif fields.leave then G.leave(n) elseif fields.spec then core.chat_send_player(n, "Použij /spec") end
@@ -1132,60 +1298,73 @@ core.register_chatcommand("duch", {
   end,
 })
 
--- ------------------------------------------------------------------ smyčka (hranice, čas, HUD, stav)
+-- ------------------------------------------------------------------ smyčka (hranice, čas, HUD, stav) – jeden globalstep 1× za sekundu
 local acc, wacc = 0, 0
-core.register_globalstep(function(dt)
-  acc = acc + dt
-  wacc = wacc + dt
-  if acc < 1 then return end
-  acc = 0
+local function tick_second()
+  -- bezpečnost lobby: kdo spadne pod zónu, vrací se do lobby (O(n) přes hráče)
+  for _, p in ipairs(core.get_connected_players()) do
+    local n = p:get_player_name()
+    local pos = p:get_pos()
+    if pos.y < ZONE.y - 45 and in_zone(pos) and not ghosts[n] and not (P[n] and P[n].inplay and P[n].alive and state == "running") then
+      goto_lobby(p)
+    end
+  end
+  -- hra bez dostatku hráčů se ukončí
+  if state == "countdown" or state == "running" or state == "roundend" then
+    local np = #participants()
+    if np == 0 or np < (cfg.min_players or 2) then
+      G.stop(np == 0 and "nikdo nehraje" or "málo hráčů")
+      return
+    end
+  end
   if state == "running" then
-    local el = now() - game.round_t0
-    local info = MAPS[cfg.arena]
-    local c = ARENA_C[cfg.arena]
-    local rmax, rmin = info.radius, 6
-    if cfg.border and el > cfg.grace then
-      local f = math.min(1, (el - cfg.grace) / cfg.shrink)
-      game.border_r = rmax - (rmax - rmin) * f
-    else
-      game.border_r = rmax
-    end
-    for _, n in ipairs(alive_list()) do
-      local p = core.get_player_by_name(n)
-      if p then
-        local pos = p:get_pos()
-        local d = math.sqrt((pos.x - c.x) ^ 2 + (pos.z - c.z) ^ 2)
-        local outside = cfg.border and d > game.border_r + 1
-        if pos.y < info.void_y then
-          knock_out(n, "propast")
-        elseif outside then
-          local hp = p:get_hp()
-          if mcl_util and mcl_util.deal_damage then mcl_util.deal_damage(p, 2, {type = "out_of_world"}) else p:set_hp(hp - 2) end
-          say(n, core.colorize("#ff5555", "Jsi mimo hranici! Vrať se do středu."))
-        end
-        local tl = math.max(0, cfg.round_time - el)
-        hud_set(p, string.format("Kolo %d/%d · živí %d · hranice %d · %d:%02d", game.round, game.rounds, #alive_list(), math.floor(game.border_r), math.floor(tl / 60), math.floor(tl % 60)))
+    local info = MAPS[game_arena()]
+    local c = ARENA_C[game_arena()]
+    local alive = alive_list()
+    if game.paused then
+      for _, n in ipairs(alive) do
+        local p = core.get_player_by_name(n)
+        if p then hud_set(p, "PAUZA · živí " .. #alive) end
       end
-    end
-    -- hranice: částicový kruh kolem nejbližších hráčů
-    if cfg.border then
-      for _, n in ipairs(alive_list()) do
+    else
+      local el = round_elapsed()
+      local rmax, rmin = info.radius, 6
+      if cfg.border and el > cfg.grace then
+        local f = math.min(1, (el - cfg.grace) / math.max(1, cfg.shrink))
+        game.border_r = rmax - (rmax - rmin) * f
+      else
+        game.border_r = rmax
+      end
+      local tl = math.max(0, cfg.round_time - el)
+      local hud = string.format("Kolo %d/%d · živí %d · hranice %d · %d:%02d", game.round, game.rounds, #alive, math.floor(game.border_r), math.floor(tl / 60), math.floor(tl % 60))
+      for _, n in ipairs(alive) do
         local p = core.get_player_by_name(n)
         if p then
           local pos = p:get_pos()
-          local ang = math.atan2(pos.z - c.z, pos.x - c.x)
-          for k = -3, 3 do
-            local a = ang + k * 0.05
-            core.add_particle({pos = {x = c.x + math.cos(a) * game.border_r, y = pos.y + 1 + math.random() * 2, z = c.z + math.sin(a) * game.border_r},
-              velocity = {x = 0, y = 0.5, z = 0}, expirationtime = 1.2, size = 4, texture = "mcl_particles_bubble.png^[colorize:#ff3030:200", glow = 14, playername = n})
+          local d = math.sqrt((pos.x - c.x) ^ 2 + (pos.z - c.z) ^ 2)
+          local outside = cfg.border and d > game.border_r + 1
+          if pos.y < info.void_y then
+            knock_out(n, "propast")
+          elseif outside then
+            local hp = p:get_hp()
+            if mcl_util and mcl_util.deal_damage then mcl_util.deal_damage(p, 2, {type = "out_of_world"}) else p:set_hp(hp - 2) end
+            say(n, core.colorize("#ff5555", "Jsi mimo hranici! Vrať se do středu."))
+          end
+          hud_set(p, hud)
+          -- hranice: částicový kruh kolem hráče
+          if cfg.border then
+            local ang = math.atan2(pos.z - c.z, pos.x - c.x)
+            for k = -3, 3 do
+              local a = ang + k * 0.05
+              core.add_particle({pos = {x = c.x + math.cos(a) * game.border_r, y = pos.y + 1 + math.random() * 2, z = c.z + math.sin(a) * game.border_r},
+                velocity = {x = 0, y = 0.5, z = 0}, expirationtime = 1.2, size = 4, texture = "mcl_particles_bubble.png^[colorize:#ff3030:200", glow = 14, playername = n})
+            end
           end
         end
       end
-    end
-    if el >= cfg.round_time then
-      check_round_end("vypršel čas")
-    else
-      check_round_end()
+      if state == "running" then
+        if el >= cfg.round_time then check_round_end("vypršel čas") else check_round_end() end
+      end
     end
     write_status()
   elseif state == "countdown" or state == "roundend" then
@@ -1194,16 +1373,27 @@ core.register_globalstep(function(dt)
     write_status()
   end
   if wacc >= 5 then wacc = 0 end
+  write_status_pending()
+end
+reg("register_globalstep", function(dt)
+  acc = acc + dt
+  wacc = wacc + dt
+  if acc < 1 then return end
+  acc = 0
+  tick_second()
 end)
 
-core.register_on_shutdown(function()
+reg("register_on_shutdown", function()
   for _, p in ipairs(core.get_connected_players()) do pcall(ghost_off, p) end
 end)
-core.register_on_leaveplayer(function(p)
+reg("register_on_leaveplayer", function(p)
   local n = p:get_player_name()
   queue[n] = nil
   hud_ids[n] = nil
   flash_ids[n] = nil
+  last_hit[n] = nil
+  spec_idx[n] = nil
+  manual_frozen[n] = nil
   ghost_off(p)
   if P[n] and P[n].inplay then
     if state == "running" then eliminate(n, "odpojil se") end
@@ -1211,76 +1401,163 @@ core.register_on_leaveplayer(function(p)
   end
   -- inventář odpojeného hráče zůstává uložený a vrátí se při dalším vstupu
 end)
-core.register_on_joinplayer(function(p)
+reg("register_on_joinplayer", function(p)
   local n = p:get_player_name()
   apply_nametag(p)
-  -- zbytky po restartu: duch bez hry se vrátí do normálu, hráč v zóně miniher bez hry jde na spawn světa
-  core.after(1, function()
+  after(1, function()
     local pp = core.get_player_by_name(n)
     if not pp then return end
     if ghosts_persist[n] and not (P[n] and P[n].inplay) then ghost_off(pp) end
     if state == "idle" and not queue[n] and not saved_inv[n] and in_zone(pp:get_pos()) then
-      local t = (kc_survival_spawn and kc_survival_spawn()) or {x = 0, y = 30, z = 0}
+      local t = (kc_spawn_or_safe and kc_spawn_or_safe()) or {x = 0, y = 30, z = 0}
       pp:set_pos(t)
     end
   end)
   local ss = saved_inv[n]
   if ss and not (P[n] and P[n].inplay) then
-    -- hráč se odpojil uprostřed hry: obnov mu věci a vrať do světa
-    core.after(1, function()
+    after(1, function()
       local pp = core.get_player_by_name(n)
-      if pp then ghost_off(pp); frozen(pp, false); restore_state(pp); pp:set_pos(ss.pos) end
+      if pp then
+        ghost_off(pp); frozen(pp, false); restore_state(pp)
+        if ss.pos then pp:set_pos(ss.pos) end
+      end
     end)
   end
-  core.after(2, function()
+  after(2, function()
     local pp = core.get_player_by_name(n)
     if pp and ghosts[n] == nil then pp:set_armor_groups({fleshy = 100}); pp:set_properties({is_visible = true, pointable = true}) end
   end)
 end)
 
+-- ------------------------------------------------------------------ pomocné funkce pro kc_core (cíle příkazů, stav)
+function G.is_ingame(n) local d = P[n]; return (d and d.inplay and state ~= "idle") and true or false end
+function G.get_team(n)
+  local d = P[n]
+  if d and d.inplay and state ~= "idle" and game.mode == "teams" and d.team and game.teams[d.team] then return TEAMS[game.teams[d.team].tidx].id end
+  return team_of[n]
+end
+function G.player_info(n)
+  local d = P[n]
+  local ing = (d and d.inplay and state ~= "idle") and true or false
+  return {team = G.get_team(n), ingame = ing, alive = (ing and d.alive) and true or false}
+end
+function G.set_survival_pvp(b) cfg.survival_pvp = b and true or false; save_cfg() end
+
+-- automatický start: opakuje se každých 20 s, dokud je cfg.auto zapnuto
+local auto_on = false
+local function auto_tick()
+  if not cfg.auto then auto_on = false; return end
+  if state == "idle" then
+    local c = 0
+    for n in pairs(queue) do if core.get_player_by_name(n) then c = c + 1 end end
+    if c > 0 and c >= (cfg.min_players or 2) then G.start() end
+  end
+  after(20, auto_tick)
+end
+local function ensure_auto()
+  if cfg.auto and not auto_on then auto_on = true; after(20, auto_tick) end
+end
+
 -- ------------------------------------------------------------------ příkazy z administrace (volá kc_core)
--- (CMD je deklarováno nahoře)
+-- Každý handler vrací ok(bool), msg(česky).
+local LIMITS = {rounds = {1, 15}, teams = {2, 4}, min_players = {1, 60}, countdown = {0, 120}, grace = {0, 3600}, shrink = {5, 3600}, round_time = {30, 7200}}
+local function apply_cfg_key(k, v)
+  if DEFAULT_CFG[k] == nil then return false end
+  if type(DEFAULT_CFG[k]) == "number" then
+    v = tonumber(v) or DEFAULT_CFG[k]
+    local l = LIMITS[k]
+    if l then v = math.max(l[1], math.min(l[2], math.floor(v))) end
+  elseif type(DEFAULT_CFG[k]) == "boolean" then v = tobool(v) end
+  cfg[k] = v
+  return true
+end
+local function ingame_state() return state == "countdown" or state == "running" or state == "roundend" end
+local function resolve(a, dflt)
+  if kc_core and kc_core.resolve_targets then return kc_core.resolve_targets(a, dflt) end
+  return {}, {missing = {}, requested = 0}
+end
+local function miss(info) return (kc_core and kc_core.miss_text) and kc_core.miss_text(info) or "" end
+
 function CMD.game_cfg(a)
-  if state ~= "idle" and state ~= "finished" then return end
+  if state ~= "idle" then return false, "Hra běží; použij game_cfg_live." end
   for k, v in pairs(a) do
-    if DEFAULT_CFG[k] ~= nil and k ~= "cmd" then
-      if type(DEFAULT_CFG[k]) == "number" then v = tonumber(v) or DEFAULT_CFG[k] elseif type(DEFAULT_CFG[k]) == "boolean" then v = (v == true or v == "true") end
-      cfg[k] = v
-    end
+    if k ~= "cmd" and k ~= "id" and k ~= "survival_pvp" then apply_cfg_key(k, v) end
   end
   if not MAPS[cfg.arena] then cfg.arena = DEFAULT_CFG.arena end
   if cfg.mode ~= "teams" then cfg.mode = "ffa" end
   if not kits[cfg.kit] then cfg.kit = DEFAULT_CFG.kit end
-  cfg.teams = math.max(2, math.min(4, cfg.teams))
-  cfg.rounds = math.max(1, math.min(15, cfg.rounds))
   save_cfg()
+  ensure_auto()
+  return true, "Nastavení hry uloženo."
+end
+function CMD.game_cfg_live(a)
+  local changed = {}
+  for _, k in ipairs({"border", "grace", "shrink", "round_time", "friendly_fire", "rounds"}) do
+    if a[k] ~= nil then apply_cfg_key(k, a[k]); changed[#changed + 1] = k .. "=" .. tostring(cfg[k]) end
+  end
+  if #changed == 0 then return false, "Žádná změna (border, grace, shrink, round_time, friendly_fire, rounds)." end
+  if ingame_state() and a.rounds ~= nil then game.rounds = cfg.rounds end
+  save_cfg()
+  return true, "Změněno za běhu: " .. table.concat(changed, ", ")
 end
 -- Spuštění pro všechny: online hráči (kromě učitelů, pokud není include_staff) se automaticky dají do hry
 function CMD.game_start(a)
   a = a or {}
+  if state ~= "idle" then return false, "Hra už běží (stav: " .. state .. "). Nejdřív ji ukonči." end
   CMD.game_cfg(a)
+  if not MAPS[cfg.arena] then return false, "Neznámá mapa." end
+  local set = {}
+  for n in pairs(queue) do if core.get_player_by_name(n) then set[n] = true end end
+  local to_join = {}
   if a.everyone ~= false then
     for _, p in ipairs(core.get_connected_players()) do
       local n = p:get_player_name()
-      if (a.include_staff or not is_staff(n)) and not (P[n] and P[n].inplay) then G.join(n) end
+      if (a.include_staff or not is_staff(n)) and not (P[n] and P[n].inplay) then set[n] = true; if not queue[n] then to_join[#to_join + 1] = n end end
     end
   end
-  core.after(1.5, function()
+  local cnt = 0
+  for _ in pairs(set) do cnt = cnt + 1 end
+  if cnt < cfg.min_players or cnt == 0 then return false, "Málo hráčů (" .. cnt .. "/" .. cfg.min_players .. ")." end
+  for _, n in ipairs(to_join) do G.join(n) end
+  after(1.5, function()
     local ok, err = G.start()
     if not ok and err then say_all(gmsg("Hru nelze spustit: " .. tostring(err))) end
   end)
+  return true, "Hra se spouští: " .. cnt .. " hráčů, mapa " .. MAPS[cfg.arena].name .. "."
 end
-function CMD.game_stop() G.stop("učitel") end
+function CMD.game_stop()
+  if state == "idle" then return false, "Žádná hra neběží." end
+  G.stop("učitel")
+  return true, "Hra ukončena."
+end
 function CMD.game_join_all(a)
+  local c = 0
   for _, p in ipairs(core.get_connected_players()) do
     local n = p:get_player_name()
-    if not is_staff(n) or a.include_staff then G.join(n) end
+    if not is_staff(n) or a.include_staff then if G.join(n) then c = c + 1 end end
   end
+  return true, "Do lobby: " .. c .. " hráčů."
 end
-function CMD.game_join(a) if a.name then G.join(a.name) end end
-function CMD.game_leave(a) if a.name then G.leave(a.name) end end
-function CMD.game_leave_all() for n in pairs(queue) do G.leave(n) end end
-function CMD.team_set(a) if a.name then G.set_team(a.name, a.team or "none") end end
+function CMD.game_join(a)
+  if not a.name then return false, "Chybí jméno." end
+  if not G.join(a.name) then return false, "Hráč není online nebo už hraje." end
+  return true, a.name .. " je v lobby."
+end
+function CMD.game_leave(a)
+  if not a.name then return false, "Chybí jméno." end
+  G.leave(a.name); return true, a.name .. " opustil lobby/hru."
+end
+function CMD.game_leave_all()
+  local names = {}
+  for n in pairs(queue) do names[#names + 1] = n end
+  for _, n in ipairs(names) do G.leave(n) end
+  return true, "Z lobby odesláno: " .. #names .. " hráčů."
+end
+function CMD.team_set(a)
+  if not a.name then return false, "Chybí jméno." end
+  if not G.set_team(a.name, a.team or "none") then return false, "Neznámý tým „" .. tostring(a.team) .. "“." end
+  return true, a.name .. " → tým " .. tostring(a.team or "žádný") .. "."
+end
 function CMD.team_auto(a)
   local nt = math.max(2, math.min(4, tonumber(a.teams) or cfg.teams))
   local names = {}
@@ -1290,51 +1567,237 @@ function CMD.team_auto(a)
   end
   for i = #names, 2, -1 do local j = math.random(i); names[i], names[j] = names[j], names[i] end
   for i, n in ipairs(names) do G.set_team(n, TEAMS[((i - 1) % nt) + 1].id) end
+  return true, #names .. " hráčů rozděleno do " .. nt .. " týmů."
 end
-function CMD.team_clear() for n in pairs(team_of) do G.set_team(n, "none") end end
+function CMD.team_clear()
+  local c = 0
+  for n in pairs(team_of) do team_of[n] = nil; c = c + 1; local p = core.get_player_by_name(n); if p then apply_nametag(p) end end
+  save_teams()
+  return true, "Týmy zrušeny (" .. c .. ")."
+end
 function CMD.kit_give(a)
   local kit = a.kit or cfg.kit
-  if a.name == "all" or a.name == nil then
-    for _, p in ipairs(core.get_connected_players()) do give_kit(p, kit) end
-  elseif a.name:sub(1, 5) == "team:" then
-    local t = a.name:sub(6)
-    for _, p in ipairs(core.get_connected_players()) do if team_of[p:get_player_name()] == t then give_kit(p, kit) end end
-  else
-    G.give_kit(a.name, kit)
+  if not kits[kit] then return false, "Neznámá výbava „" .. tostring(kit) .. "“." end
+  local list, info = resolve(a, true)
+  if #list == 0 then return false, "Žádný hráč nenalezen" .. miss(info) end
+  for _, p in ipairs(list) do
+    if tobool(a.clear) then clear_inventory(p) end
+    give_kit(p, kit)
   end
+  return true, "Výbava „" .. (kits[kit].name or kit) .. "“ dána: " .. #list .. " hráčů" .. miss(info)
 end
 function CMD.kit_save(a)
-  if not a.id or not a.items then return end
+  -- pozor: "id" nese hostitel jako id příkazu; id výbavy proto preferuje kit / kit_id
+  local kid = a.kit or a.kit_id or a.id
+  if not kid or not a.items then return false, "Chybí id nebo položky výbavy." end
   local items, armor = {}, {}
   for _, l in ipairs(a.items) do items[#items + 1] = tostring(l) end
   for _, l in ipairs(a.armor or {}) do armor[#armor + 1] = tostring(l) end
-  local id = tostring(a.id):gsub("[^%w_]", "")
+  local id = tostring(kid):gsub("[^%w_]", "")
+  if id == "" then return false, "Neplatné id výbavy." end
   save_custom_kit(id, {name = a.name or id, items = items, armor = armor})
+  return true, "Výbava „" .. (a.name or id) .. "“ uložena."
 end
-function CMD.build_maps() G.build_all() end
-function CMD.tp_lobby(a) if a.name then local p = core.get_player_by_name(a.name); if p then goto_lobby(p) end end end
+function CMD.kit_delete(a)
+  local id = tostring(a.kit or a.id or "")
+  if id == "" then return false, "Chybí id výbavy." end
+  if DEFAULT_KITS[id] then return false, "Vestavěnou výbavu „" .. id .. "“ nelze smazat." end
+  local saved = jread(wp .. "/kc/kits.json", {})
+  if type(saved) ~= "table" or not saved[id] then return false, "Vlastní výbava „" .. id .. "“ neexistuje." end
+  saved[id] = nil
+  jwrite(wp .. "/kc/kits.json", saved)
+  load_kits()
+  if cfg.kit == id then cfg.kit = DEFAULT_CFG.kit; save_cfg() end
+  return true, "Výbava „" .. id .. "“ smazána."
+end
+function CMD.freeze(a)
+  local list, info = resolve(a)
+  if #list == 0 then return false, "Hráč nenalezen" .. miss(info) end
+  for _, p in ipairs(list) do manual_frozen[p:get_player_name()] = true; frozen(p, true) end
+  return true, "Zmrazeno: " .. #list .. " hráčů" .. miss(info)
+end
+function CMD.unfreeze(a)
+  local list, info = resolve(a)
+  if #list == 0 then return false, "Hráč nenalezen" .. miss(info) end
+  local c = 0
+  for _, p in ipairs(list) do
+    local n = p:get_player_name()
+    manual_frozen[n] = nil
+    -- hráče, který je právě zmrazený odpočtem nebo pauzou, neodmrazujeme
+    local d = P[n]
+    if not (d and d.inplay and (state == "countdown" or (state == "running" and game.paused))) then frozen(p, false); c = c + 1 end
+  end
+  return true, "Odmrazeno: " .. c .. " hráčů" .. miss(info)
+end
+function CMD.build_maps()
+  if state ~= "idle" then return false, "Mapy lze stavět, jen když neběží hra." end
+  G.build_all()
+  return true, "Stavba lobby a map zahájena."
+end
+function CMD.tp_lobby(a)
+  local list, info = resolve(a)
+  if #list == 0 then return false, "Hráč nenalezen" .. miss(info) end
+  for _, p in ipairs(list) do goto_lobby(p) end
+  return true, "Do lobby přesunuto: " .. #list .. miss(info)
+end
 function CMD.spec(a)
   local p = core.get_player_by_name(a.name or "")
-  if not p then return end
+  if not p then return false, "Hráč není online." end
   if a.target and a.target ~= "" then
     local t = core.get_player_by_name(a.target)
-    if not t or t:get_player_name() == p:get_player_name() then return end
+    if not t or t:get_player_name() == p:get_player_name() then return false, "Cíl sledování není online." end
     ghost_on(p); spec_detach(p)
     p:set_attach(t, "", {x = 0, y = 8, z = -14}, {x = 20, y = 0, z = 0})
-  else
-    ghost_on(p)
+    return true, a.name .. " sleduje " .. a.target .. "."
+  end
+  ghost_on(p)
+  return true, a.name .. " je duch."
+end
+function CMD.spec_off(a)
+  local p = core.get_player_by_name(a.name or "")
+  if not p then return false, "Hráč není online." end
+  spec_detach(p); ghost_off(p)
+  return true, "Duch vypnut."
+end
+
+-- pauza a řízení kola
+local function do_pause()
+  game.paused = true
+  game.pause_t0 = now()
+  for _, n in ipairs(alive_list()) do local p = core.get_player_by_name(n); if p then frozen(p, true) end end
+end
+local function do_resume()
+  game.paused_total = (game.paused_total or 0) + (now() - (game.pause_t0 or now()))
+  game.paused = false
+  for _, n in ipairs(participants()) do
+    local p = core.get_player_by_name(n)
+    if p then frozen(p, false); if P[n].alive then flash(p, "Pokračujeme!", 1.5) end end
   end
 end
-function CMD.spec_off(a) local p = core.get_player_by_name(a.name or ""); if p then spec_detach(p); ghost_off(p) end end
+function CMD.game_pause()
+  if state ~= "running" then return false, "Hra neběží (pauza je možná jen během kola)." end
+  if game.paused then return false, "Hra už je pozastavena." end
+  do_pause()
+  say_all(gmsg("Hra je pozastavena učitelem."))
+  return true, "Hra pozastavena."
+end
+function CMD.game_resume()
+  if state ~= "running" or not game.paused then return false, "Hra není pozastavena." end
+  do_resume()
+  say_all(gmsg("Hra pokračuje."))
+  return true, "Hra pokračuje."
+end
+function CMD.round_skip(a)
+  if state ~= "running" then return false, "Kolo neběží." end
+  local w = tostring(a.winner or "")
+  local wn, wt
+  if w == "" then
+  elseif w:sub(1, 5) == "team:" then
+    if game.mode ~= "teams" then return false, "Hra není týmová." end
+    local id = w:sub(6)
+    for i, t in ipairs(game.teams) do if TEAMS[t.tidx].id == id then wt = i end end
+    if not wt then return false, "Tým „" .. id .. "“ ve hře není." end
+  else
+    local d = P[w]
+    if not (d and d.inplay) then return false, "Hráč „" .. w .. "“ ve hře není." end
+    if game.mode == "teams" then wt = d.team else wn = w end
+  end
+  if game.paused then do_resume() end
+  finish_round(wn, wt, "rozhodl učitel")
+  return true, "Kolo přeskočeno" .. (w ~= "" and (", vítěz: " .. w) or " (remíza).")
+end
+function CMD.round_restart()
+  if state ~= "countdown" and state ~= "running" then return false, "Restart kola je možný jen v odpočtu nebo během kola." end
+  if game.paused then do_resume() end
+  game.id = (game.id or 0) + 1
+  game.round = math.max(0, game.round - 1)
+  G.start_round()
+  return true, "Kolo se restartuje."
+end
+function CMD.player_add(a)
+  if not ingame_state() then return false, "Žádná hra neběží (použij game_join)." end
+  local n = tostring(a.name or "")
+  local p = core.get_player_by_name(n)
+  if not p then return false, "Hráč „" .. n .. "“ není online." end
+  if P[n] and P[n].inplay then return false, "Hráč už ve hře je." end
+  local team
+  if game.mode == "teams" then
+    local id = a.team
+    if id and id ~= "" then
+      for i, t in ipairs(game.teams) do if TEAMS[t.tidx].id == id then team = i end end
+      if not team then return false, "Tým „" .. tostring(id) .. "“ ve hře není." end
+    else
+      local cnt = {}
+      for i = 1, #game.teams do cnt[i] = 0 end
+      for _, m in ipairs(participants()) do local t = P[m].team; if t and cnt[t] then cnt[t] = cnt[t] + 1 end end
+      local mn
+      for i = 1, #game.teams do if not mn or cnt[i] < mn then mn = cnt[i]; team = i end end
+    end
+  end
+  queue[n] = nil
+  save_state(p)
+  P[n] = {team = team, inplay = true, alive = true, kills = 0, deaths = 0, participated = true}
+  if game.setup_done and state ~= "roundend" then place_player(n, P[n], state == "countdown") end
+  write_status()
+  return true, n .. " přidán do hry."
+end
+function CMD.player_remove(a)
+  local n = tostring(a.name or "")
+  local d = P[n]
+  if not (d and d.inplay) then return false, "Hráč „" .. n .. "“ ve hře není." end
+  if state == "running" then eliminate(n, "odstraněn učitelem") end
+  P[n] = nil
+  local p = core.get_player_by_name(n)
+  if p then
+    frozen(p, false); ghost_off(p); hud_clear(p)
+    restore_state(p); goto_lobby(p); apply_nametag(p)
+    queue[n] = true
+  end
+  write_status()
+  return true, n .. " odebrán ze hry (je v lobby)."
+end
+function CMD.player_revive(a)
+  local n = tostring(a.name or "")
+  local d = P[n]
+  if state ~= "running" then return false, "Oživit lze jen během kola." end
+  if not (d and d.inplay) then return false, "Hráč „" .. n .. "“ ve hře není." end
+  if d.alive then return false, "Hráč žije." end
+  if not core.get_player_by_name(n) then return false, "Hráč není online." end
+  place_player(n, d, game.paused and true or false)
+  write_status()
+  return true, n .. " oživen."
+end
+function CMD.team_move(a)
+  local n, id = tostring(a.name or ""), tostring(a.team or "")
+  if id ~= "none" and not TEAM_BY_ID[id] then return false, "Neznámý tým „" .. id .. "“." end
+  local d = P[n]
+  if d and d.inplay and game.mode == "teams" and ingame_state() then
+    local idx
+    for i, t in ipairs(game.teams) do if TEAMS[t.tidx].id == id then idx = i end end
+    if not idx then return false, "Tým „" .. id .. "“ ve hře není." end
+    d.team = idx
+    G.set_team(n, id)
+    local p = core.get_player_by_name(n)
+    if p then ingame_nametag(p, n, d) end
+    if state == "running" then check_round_end() end
+    write_status()
+    return true, n .. " přesunut do týmu " .. id .. " (i ve hře)."
+  end
+  G.set_team(n, id)
+  return true, n .. " → tým " .. id .. "."
+end
+
 function G.command(a)
   local h = CMD[a.cmd]
-  if h then
-    local ok, err = pcall(h, a)
-    if not ok then core.log("error", "[kc_games] " .. tostring(a.cmd) .. ": " .. tostring(err)) end
-    write_status()
-    return true
+  if not h then return false end
+  local ok, r1, r2 = pcall(h, a)
+  if not ok then
+    logerr("cmd_" .. tostring(a.cmd), r1)
+    return true, false, "Chyba: " .. tostring(r1)
   end
-  return false
+  if r1 == nil then r1 = true end
+  write_status(true)
+  return true, r1 and true or false, r2 or (r1 and "Hotovo." or "Nepovedlo se.")
 end
 
 -- test (jen simulace)
@@ -1345,11 +1808,12 @@ function G.test_hit(attacker, victim, dmg)
 end
 
 -- první start: postavit lobby a mapy (jednou)
-core.after(12, function()
+after(12, function()
   if S:get_string("maps_built") ~= "1" then
     core.log("action", "[kc_games] stavím lobby a mapy")
     G.build_all()
   end
 end)
-write_status()
+ensure_auto()
+write_status(true)
 core.log("action", "[kc_games] načteno")

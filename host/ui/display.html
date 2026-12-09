@@ -1,4 +1,4 @@
-<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tabule – KomenskyCraft</title><link rel="stylesheet" href="/kc.css">
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tabule – KomenskyCraft</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kc.css">
 <style>html{font-size:clamp(14px,1.05vw,30px)}body{overflow:hidden;height:100vh;display:flex;flex-direction:column;cursor:none}body:hover{cursor:default}
 #bar{display:flex;gap:1.2rem;align-items:center;padding:.6rem 1.2rem;background:var(--panel);border-bottom:1px solid var(--line)}#bar b{font-size:1.5rem}.big{font-size:1.9rem;font-weight:700}
 #v{flex:1;min-height:0;display:grid;gap:1rem;padding:1rem}.mode-map{grid-template-columns:1fr}.mode-ranking{grid-template-columns:repeat(3,1fr)}.mode-monitor{grid-template-columns:1fr 1fr}.mode-game{grid-template-columns:1.4fr 1fr}.mode-combined{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}.tcol{display:flex;align-items:center;gap:.5rem;font-size:1.25rem;padding:.3rem 0;border-bottom:1px solid var(--line)}.tcol i{width:1rem;height:1rem;border-radius:50%;flex:none}.dead{opacity:.45;text-decoration:line-through}.big2{font-size:2.6rem;font-weight:800}
@@ -14,7 +14,7 @@ const view=$('#v');
 const STN={idle:'Čekání na hru',countdown:'Odpočet',running:'Hra běží',roundend:'Konec kola',finished:'Konec hry'};
 function topN(a,k,n=8){return [...(a||[])].sort((x,y)=>y[k]-x[k]).slice(0,n)}
 function tbl(title,rows,k,fmt=x=>x){return `<div class="card"><h2>${title}</h2><table>${rows.map((r,i)=>`<tr><td>${i+1}.</td><td><b>${esc(r.name)}</b></td><td style="text-align:right">${fmt(r[k])}</td></tr>`).join('')||'<tr><td class="mut">Zatím žádná data.</td></tr>'}</table></div>`}
-function mapCard(){return `<div class="card"><canvas class="m"></canvas></div>`}
+let MAPEL=null,LM=null;function mapCard(){if(!MAPEL){MAPEL=document.createElement('div');MAPEL.className='card';MAPEL.innerHTML='<canvas class="m" aria-label="Mapa světa"></canvas>'}return MAPEL}
 const TC={red:'#ff5555',blue:'#5599ff',green:'#55dd55',yellow:'#ffdd33'};
 function mm(t){t=Math.max(0,t|0);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 function gameInfo(){const g=ST.game||{};const st=g.state||'idle';let h=`<div class="card"><div class="mut">${esc(g.arena_name||'')} ${g.mode==='teams'?'· týmy':g.arena_name?'· všichni proti všem':''} ${g.kit_name?'· výbava '+esc(g.kit_name):''}</div><div class="big2">${STN[st]||st}</div>`;
@@ -33,25 +33,31 @@ function drawRadar(cv){const g=ST.game||{};const dpr=devicePixelRatio||1,r=cv.ge
  if(g.arena_name){c.fillStyle=css.getPropertyValue('--mut');c.font='600 '+Math.max(14,H/36)+'px system-ui';c.textAlign='center';c.fillText(g.arena_name,cx,cy-R0*sc-6+Math.max(22,H/20));c.textAlign='left'}
  if(g.state==='running'||g.state==='roundend'){c.strokeStyle='#ff4d4d';c.lineWidth=4;c.setLineDash([10,8]);c.beginPath();c.arc(cx,cy,Math.max(2,g.border_r*sc),0,7);c.stroke();c.setLineDash([])}
  const cen=g.center||{x:0,z:0};
- for(const p of (g.players||[])){if(p.x==null)continue;const x=cx+(p.x-cen.x)*sc,y=cy+(p.z-cen.z)*sc;const col=p.team?TC[p.team]:'#7cbcf5';
+ for(const p of (g.players||[])){if(p.x==null)continue;const x=cx+(p.x-cen.x)*sc,y=cy-(p.z-cen.z)*sc;const col=p.team?TC[p.team]:'#7cbcf5';
   c.globalAlpha=p.alive?1:.3;c.fillStyle=col;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(x,y,Math.max(6,H/70),0,7);c.fill();c.stroke();
   c.fillStyle=css.getPropertyValue('--ink');c.font='600 '+Math.max(13,H/46)+'px system-ui';c.fillText(p.name,x+10,y-8);c.globalAlpha=1}
  if(!(g.players||[]).length){c.fillStyle=css.getPropertyValue('--mut');c.font='600 '+Math.max(18,H/28)+'px system-ui';c.textAlign='center';c.fillText('Aréna je prázdná',cx,cy);c.textAlign='left'}}
 const R={
- map:()=>{view.className='mode-map';view.innerHTML=mapCard();attachMap(true)},
+ map:()=>{view.className='mode-map';view.replaceChildren(mapCard());attachMap()},
  game:()=>{view.className='mode-game';view.innerHTML=`<div class="card"><canvas id="radar" style="flex:1;min-height:0"></canvas></div><div style="display:grid;gap:1rem;align-content:start;overflow:hidden">${gameInfo()}</div>`;maps=[];drawRadar($('#radar'))},
  ranking:()=>{view.className='mode-ranking';const b=ST.pvp_board||[];view.innerHTML=tbl('Nejvíc výher',topN(b,'wins'),'wins')+tbl('Nejvíc zásahů (K)',topN(b,'kills'),'kills')+tbl('Odehrané hry',topN(b,'games'),'games');maps=[]},
  monitor:()=>{view.className='mode-monitor';const m=(MET.samples||[]).slice(-60),l=m[m.length-1]||{};view.innerHTML=`<div class="card"><h2>CPU %</h2><div class="big">${(l.cpu||0).toFixed(0)} %</div><canvas id="c1"></canvas></div><div class="card"><h2>${t('players')}</h2><div class="big">${l.players||0}</div><canvas id="c2"></canvas></div><div class="card"><h2>RAM</h2><div class="big">${fmtBytes(l.mem_used)} / ${fmtBytes(l.mem_total)}</div><canvas id="c3"></canvas></div><div class="card"><h2>Lag serveru (ms)</h2><div class="big">${(l.lag_ms||0).toFixed(0)}</div><canvas id="c4"></canvas></div>`;
   chart($('#c1'),[{name:'CPU',color:'#6fcf73',data:m.map(x=>x.cpu)}],{max:100,h:200});chart($('#c2'),[{name:'Hráči',color:'#7bb8f0',data:m.map(x=>x.players)}],{h:200});chart($('#c3'),[{name:'RAM',color:'#e3a33a',data:m.map(x=>x.mem_used/1e9)}],{h:200});chart($('#c4'),[{name:'ms',color:'#ff7b72',data:m.map(x=>x.lag_ms)}],{h:200});maps=[]},
  combined:()=>{view.className='mode-combined';const b=ST.pvp_board||[];view.innerHTML=`<div class="card row2"><canvas id="radar" style="flex:1;min-height:0"></canvas></div>${gameInfo()}${tbl('Nejvíc výher',topN(b,'wins',5),'wins')}`;maps=[];drawRadar($('#radar'))}
 };
-function attachMap(big){maps=$$('canvas.m').map(c=>{const m=new LiveMap(c,{big});m.loadTiles();m.setPlayers(ST.players,ST.spawn);return m})}
-async function refresh(){try{S=await jget('/api/status');ST=await jget('/api/stats');MET=await jget('/api/metrics');$('#nm').textContent=S.name;$('#on').textContent=`${S.online||0}/${S.max} ${t('online')}`;$('#addr').textContent=location.host;$('#qr').src='/api/qr?text='+encodeURIComponent(location.origin+'/');$('#clk').textContent=`${t('time')} ${todStr(S.tod)} · ${t('uptime')} ${fmtDur(S.uptime||0)}`;maps.forEach(m=>m.setPlayers(ST.players,ST.spawn));if(cur!=='map')R[cur]()}catch(e){}}
-let cur='game';function show(m){cur=m;R[m]();$('#dots').innerHTML=MODES.map(x=>`<i class="${x===m?'on':''}"></i>`).join('')}
+function attachMap(){if(!LM){LM=new LiveMap(MAPEL.firstChild,{big:true});LM.start({tiles:20000,live:2000,fallback:()=>Promise.resolve(ST)})}else{LM.start&&!LM.timers.length&&LM.start({tiles:20000,live:2000,fallback:()=>Promise.resolve(ST)});LM.resize()}LM.setZone(ST.zone);if(ST.spawn)LM.spawn=ST.spawn}
+function detachMap(){if(LM)LM.stop()}
+let lastSig='';
+async function refresh(){const need=cur==='monitor';const [a,b,c]=await Promise.allSettled([jget('/api/status'),jget('/api/stats'),need?jget('/api/metrics'):Promise.resolve(MET)]);
+ if(a.status==='fulfilled')S=a.value;if(b.status==='fulfilled')ST=b.value;if(c.status==='fulfilled')MET=c.value;
+ $('#nm').textContent=S.name||'KomenskyCraft';$('#on').textContent=`${S.online||0}/${S.max||'–'} ${t('online')}`;$('#addr').textContent=location.host;if(!$('#qr').src)$('#qr').src='/api/qr?text='+encodeURIComponent(location.origin+'/');$('#clk').textContent=`${t('time')} ${todStr(S.tod)} · ${t('uptime')} ${fmtDur(S.uptime||0)}`;
+ if(cur==='map'){if(LM){LM.setZone(ST.zone);if(ST.spawn)LM.spawn=ST.spawn}return}
+ const sig=JSON.stringify([cur,ST.game,ST.pvp_board,need?(MET.samples||[]).length+':'+((MET.samples||[]).slice(-1)[0]||{}).cpu:0]);if(sig===lastSig)return;lastSig=sig;R[cur]()}
+let cur='game';function show(m){if(cur==='map'&&m!=='map')detachMap();cur=m;lastSig='';if(m==='monitor')jget('/api/metrics').then(x=>{MET=x;R.monitor&&cur==='monitor'&&R.monitor()}).catch(()=>{});R[m]();$('#dots').innerHTML=MODES.map(x=>`<i class="${x===m?'on':''}"></i>`).join('')}
 function rotate(){idx=(idx+1)%MODES.length;
  // při běžící hře zůstává tabule na herním přehledu
  if((ST.game||{}).state==='running'||(ST.game||{}).state==='countdown'){idx=0}
  show(MODES[idx])}
 document.addEventListener('keydown',e=>{const i=+e.key-1;if(i>=0&&i<MODES.length){mode=MODES[i];show(mode)}if(e.key==='f')document.documentElement.requestFullscreen?.();if(e.key==='r'){mode='rotate'}});
-(async()=>{await refresh();show(mode==='rotate'?MODES[0]:(MODES.includes(mode)?mode:'game'));setInterval(refresh,2000);setInterval(()=>{if(mode==='rotate')rotate()},Math.max(5,S.rotate_secs||20)*1000);setInterval(()=>maps.forEach(m=>m.loadTiles()),20000)})();
+(async()=>{await refresh();show(mode==='rotate'?MODES[0]:(MODES.includes(mode)?mode:'game'));poll(refresh,2500);setInterval(()=>{if(mode==='rotate'&&!document.hidden)rotate()},Math.max(5,S.rotate_secs||20)*1000)})();
 </script></body></html>

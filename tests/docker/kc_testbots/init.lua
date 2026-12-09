@@ -66,3 +66,6 @@ core.log("action", "[kc_testbots] aktivní")
 if core.settings:get_bool("kc_test_activity", false) then dofile(core.get_modpath("kc_testbots") .. "/activity.lua") end
 local gf = io.open(wp .. "/kc/gametest", "r")
 if gf then gf:close(); dofile(core.get_modpath("kc_testbots") .. "/gametest.lua") end
+
+local cf = io.open(wp .. "/kc/cmdtest", "r")
+if cf then cf:close(); dofile(core.get_modpath("kc_testbots") .. "/cmdtest.lua") end

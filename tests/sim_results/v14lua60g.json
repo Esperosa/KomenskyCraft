@@ -1,0 +1,27 @@
+{
+ "players": 60,
+ "duration_s": 300,
+ "server_cpus": 4.0,
+ "mode": "game",
+ "view": 90,
+ "netem": "",
+ "online_max": 60,
+ "samples_full": 1,
+ "step_p50_ms": 102.5,
+ "step_p95_ms_median": 261.9,
+ "step_p95_ms_worst": 261.9,
+ "step_max_ms_worst": 1673.3,
+ "step_max_p95_windows": 1673.3,
+ "windows_over_200ms": 1,
+ "windows_over_500ms": 1,
+ "server_cpu_avg_pct": 49.87,
+ "server_mem_max_mb": 1147.0,
+ "leaves_or_timeouts": 0,
+ "server_errors": 0,
+ "activity": {},
+ "join_time_s": {
+  "n": 59,
+  "median": 4.0,
+  "max": 46.0
+ }
+}
